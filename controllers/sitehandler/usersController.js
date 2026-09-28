@@ -5,11 +5,11 @@ exports.getIndex = async (req, res) => {
   let users = [];
   try {
     [users] = await db.query(
-      `SELECT u.id, u.username, u.email, u.credits, u.is_active, u.created_at,
+      `SELECT u.id, u.username, u.email, u.avatar, u.credits, u.is_active, u.created_at,
               COUNT(t.id) AS tx_count
        FROM users u
        LEFT JOIN credit_transactions t ON t.user_id = u.id
-       GROUP BY u.id, u.username, u.email, u.credits, u.is_active, u.created_at
+       GROUP BY u.id, u.username, u.email, u.avatar, u.credits, u.is_active, u.created_at
        ORDER BY u.created_at DESC`
     );
   } catch (err) {

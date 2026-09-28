@@ -97,7 +97,7 @@
                   </td>
                   <td>
                     <div class="game-title-cell">
-                      <div class="admin-avatar-sm" style="background:linear-gradient(135deg, #B5FF6B, #9B7DFF);color:#0B0911"><%= u.username.charAt(0).toUpperCase() %></div>
+                      <div class="admin-avatar-sm" style="background:linear-gradient(135deg, #B5FF6B, #9B7DFF);color:#0B0911"><%= u.username.charAt(0).toUpperCase() %><% if (u.avatar) { %><img src="<%= u.avatar %>" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" /><% } %></div>
                       <div>
                         <div class="fw-600">@<%= u.username %></div>
                       </div>
