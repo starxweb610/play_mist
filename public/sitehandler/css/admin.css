@@ -1290,6 +1290,38 @@ input, select, textarea { font: inherit; }
 }
 .game-icon-sm--webgl    { background: rgba(124,58,237,0.15); }
 .game-icon-sm--premium  { background: rgba(245,158,11,0.12); }
+/* Games list thumbnail: portrait (2:3, like the store art). The type icon
+   sits underneath and shows through if the image is missing or fails. */
+.game-thumb-cell { width: 1%; padding-right: 0; }
+.game-thumb {
+  position: relative;
+  width: 44px; height: 66px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.game-thumb-fallback { font-size: 1.1rem; }
+.game-thumb img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+.game-thumb-tag {
+  position: absolute; left: 0; right: 0; top: 0;
+  padding: 2px 0;
+  background: rgba(11,9,17,0.78);
+  color: #fbbf24;
+  font-size: 0.5rem; font-weight: 800;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  text-align: center;
+  line-height: 1.2;
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
 .admin-avatar-sm {
   width: 34px; height: 34px;
   border-radius: 50%;

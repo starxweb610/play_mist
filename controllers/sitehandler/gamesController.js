@@ -60,6 +60,16 @@ async function uniqueSlug(base, excludeId = null) {
   }
 }
 
+// Legacy '/images/...' paths live on VPS disk and are served via the proxy;
+// everything else is already a full (R2) URL.
+function formatAdminImagePath(pathStr) {
+  if (!pathStr) return '';
+  if (pathStr.startsWith('/images/')) {
+    return `/api/v1/image-proxy?file=${encodeURIComponent(pathStr)}`;
+  }
+  return pathStr;
+}
+
 // Genres are loaded dynamically from the 'genres' table in the database
 
 
@@ -94,7 +104,7 @@ exports.getIndex = async (req, res) => {
   try {
     const [gamesRows] = await db.query(sql, params);
     const [genresRows] = await db.query('SELECT * FROM genres ORDER BY name ASC');
-    games = gamesRows;
+    games = gamesRows.map(g => ({ ...g, thumbnail_url: formatAdminImagePath(g.thumbnail_url) }));
     genres = genresRows;
 
     const [visibleRows] = await db.query(
@@ -175,14 +185,6 @@ exports.getDetail = async (req, res) => {
     } catch (_) {}
 
     const game = rows[0];
-    const formatAdminImagePath = (pathStr) => {
-      if (!pathStr) return '';
-      if (pathStr.startsWith('/images/')) {
-        return `/api/v1/image-proxy?file=${encodeURIComponent(pathStr)}`;
-      }
-      return pathStr;
-    };
-
     game.thumbnail_url = formatAdminImagePath(game.thumbnail_url);
     game.secondary_thumbnail = formatAdminImagePath(game.secondary_thumbnail);
     game.promotional_thumbnail = formatAdminImagePath(game.promotional_thumbnail);

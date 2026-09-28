@@ -53,12 +53,13 @@
         <table class="data-table">
           <thead>
             <tr>
+              <th><span class="sr-only">Thumbnail</span></th>
               <th>Game</th>
+              <th title="All-time launches recorded in analytics">Plays</th>
               <th>Type</th>
               <th>Genre</th>
               <th>Orientation</th>
               <th>Version</th>
-              <th title="All-time launches recorded in analytics">Plays</th>
               <th>Files</th>
               <th>Status</th>
               <th>Actions</th>
@@ -67,22 +68,24 @@
           <tbody>
             <% games.forEach(game => { %>
               <tr>
-                <td>
-                  <div class="game-title-cell">
-                    <div class="game-icon-sm game-icon-sm--<%= game.type %>">
-                      <%= game.type === 'webgl' ? '⚡' : '👑' %>
-                    </div>
-                    <div>
-                      <div class="fw-600"><%= game.title %></div>
-                      <div class="text-dim text-sm"><%= game.slug %></div>
-                    </div>
+                <td class="game-thumb-cell">
+                  <%# The type icon sits underneath; if there's no thumbnail or it
+                      fails to load, the img is removed and the icon shows through. %>
+                  <div class="game-thumb game-icon-sm--<%= game.type %>">
+                    <span class="game-thumb-fallback"><%= game.type === 'webgl' ? '⚡' : '👑' %></span>
+                    <% if (game.thumbnail_url) { %><img src="<%= game.thumbnail_url %>" alt="" loading="lazy" onerror="this.remove()" /><% } %>
+                    <% if (game.type === 'premium') { %><span class="game-thumb-tag">Premium</span><% } %>
                   </div>
                 </td>
+                <td>
+                  <div class="fw-600"><%= game.title %></div>
+                  <div class="text-dim text-sm"><%= game.slug %></div>
+                </td>
+                <td class="<%= Number(game.play_count) ? 'fw-600' : 'text-dim' %>"><%= Number(game.play_count || 0).toLocaleString('en-US') %></td>
                 <td><span class="badge badge--<%= game.type %>"><%= game.type.toUpperCase() %></span></td>
                 <td><%= game.genre || '—' %></td>
                 <td><span class="badge badge--orient"><%= game.orientation || '—' %></span></td>
                 <td><%= game.version || '1.0.0' %></td>
-                <td class="<%= Number(game.play_count) ? 'fw-600' : 'text-dim' %>"><%= Number(game.play_count || 0).toLocaleString('en-US') %></td>
                 <td>
                   <% if (game.file_path) { %>
                     <span class="badge badge--active">✓ Uploaded</span>
