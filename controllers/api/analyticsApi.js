@@ -1,5 +1,11 @@
 const db = require('../../config/database');
 
+// event_date / event_time come from MySQL's clock (CURDATE()/CURTIME()), the
+// same clock as created_at, users.created_at and every CURDATE() the analytics
+// pages bucket by. They used to come from toISOString() — a UTC date — so
+// anything logged between 00:00 and 05:29 IST landed on the previous day.
+// scripts/fix-analytics-dates.js re-dates the rows written that way.
+
 /**
  * POST /api/analytics/app-open
  * Called by the mobile app on each session start.
@@ -7,22 +13,19 @@ const db = require('../../config/database');
  */
 exports.logAppOpen = async (req, res) => {
   const { device = 'other', session_id = null, user_id = null } = req.body;
-  const now  = new Date();
-  const date = now.toISOString().split('T')[0];
-  const time = now.toTimeString().split(' ')[0];
 
   try {
     // Check if app open already recorded today for this user (or session if guest)
     let existing = [];
     if (user_id) {
       [existing] = await db.query(
-        'SELECT id FROM analytics_app WHERE user_id = ? AND event_date = ?',
-        [user_id, date]
+        'SELECT id FROM analytics_app WHERE user_id = ? AND event_date = CURDATE()',
+        [user_id]
       );
     } else if (session_id) {
       [existing] = await db.query(
-        'SELECT id FROM analytics_app WHERE user_id IS NULL AND session_id = ? AND event_date = ?',
-        [session_id, date]
+        'SELECT id FROM analytics_app WHERE user_id IS NULL AND session_id = ? AND event_date = CURDATE()',
+        [session_id]
       );
     }
 
@@ -31,8 +34,8 @@ exports.logAppOpen = async (req, res) => {
     }
 
     await db.query(
-      'INSERT INTO analytics_app (device, user_id, session_id, event_date, event_time) VALUES (?, ?, ?, ?, ?)',
-      [device, user_id, session_id, date, time]
+      'INSERT INTO analytics_app (device, user_id, session_id, event_date, event_time) VALUES (?, ?, ?, CURDATE(), CURTIME())',
+      [device, user_id, session_id]
     );
     res.json({ success: true });
   } catch (err) {
@@ -62,22 +65,18 @@ exports.logGamePlay = async (req, res) => {
     return res.status(400).json({ success: false, error: 'game_id required' });
   }
 
-  const now  = new Date();
-  const date = now.toISOString().split('T')[0];
-  const time = now.toTimeString().split(' ')[0];
-
   try {
     // Check if play already recorded today for this user (or session if guest)
     let existing = [];
     if (finalUserId) {
       [existing] = await db.query(
-        'SELECT id FROM analytics_games WHERE game_id = ? AND user_id = ? AND event_date = ?',
-        [game_id, finalUserId, date]
+        'SELECT id FROM analytics_games WHERE game_id = ? AND user_id = ? AND event_date = CURDATE()',
+        [game_id, finalUserId]
       );
     } else if (session_id) {
       [existing] = await db.query(
-        'SELECT id FROM analytics_games WHERE game_id = ? AND user_id IS NULL AND session_id = ? AND event_date = ?',
-        [game_id, session_id, date]
+        'SELECT id FROM analytics_games WHERE game_id = ? AND user_id IS NULL AND session_id = ? AND event_date = CURDATE()',
+        [game_id, session_id]
       );
     }
 
@@ -87,8 +86,8 @@ exports.logGamePlay = async (req, res) => {
     }
 
     await db.query(
-      'INSERT INTO analytics_games (game_id, user_id, device, session_id, event_date, event_time) VALUES (?, ?, ?, ?, ?, ?)',
-      [game_id, finalUserId, device, session_id, date, time]
+      'INSERT INTO analytics_games (game_id, user_id, device, session_id, event_date, event_time) VALUES (?, ?, ?, ?, CURDATE(), CURTIME())',
+      [game_id, finalUserId, device, session_id]
     );
     fs.appendFileSync(logFile, `[${new Date().toISOString()}] DB Insertion SUCCESS\n`);
     res.json({ success: true });

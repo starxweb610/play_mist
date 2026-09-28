@@ -110,15 +110,14 @@ async function buildGamePlaysSeries(days) {
  * the first session — is excluded by construction, so this line answers
  * "how many came back", not "how many showed up".
  *
- * ⚠ The baseline is the user's first `event_date`, deliberately NOT
- * `DATE(users.created_at)`, and that is a correctness matter rather than a
- * preference. api/analyticsApi.js writes `event_date` from `toISOString()` —
- * a UTC date — while `users.created_at` is MySQL NOW() in server-local IST.
- * Between 00:00 and 05:29 IST those two clocks disagree by a day, so a
- * registration-date comparison files that user's day-one play as a return:
- * 121 of 543 players in production, every one of them off by exactly one day.
- * Comparing event_date to event_date keeps both sides on the same clock, so
- * the skew cancels instead of being counted as retention that never happened.
+ * The baseline is the user's first `event_date`, not `DATE(users.created_at)`.
+ * Until 2026-09-28 api/analyticsApi.js wrote `event_date` as a UTC date while
+ * `users.created_at` is server-local IST, so between 00:00 and 05:29 IST the
+ * two disagreed by a day and a registration-date comparison filed day-one play
+ * as a return (121 of 543 players in production). The writer now uses MySQL's
+ * CURDATE() and scripts/fix-analytics-dates.js re-dated the old rows, but
+ * comparing event_date to event_date keeps "first seen" meaning first activity,
+ * which is what this line is about.
  *
  * first_seen spans all history on purpose: bounded by the range, a player
  * whose real first day sits just before the window would look like a new
@@ -168,8 +167,6 @@ exports.getIndex = async (req, res) => {
   };
 
   try {
-    const today = new Date().toISOString().split('T')[0];
-
     const [
       [allOpens], [allPlays],
       [todayOp],  [todayPl],
@@ -186,8 +183,11 @@ exports.getIndex = async (req, res) => {
     ] = await Promise.all([
       db.query('SELECT COUNT(*) AS c FROM analytics_app'),
       db.query('SELECT COUNT(*) AS c FROM analytics_games'),
-      db.query('SELECT COUNT(*) AS c FROM analytics_app WHERE event_date = ?',   [today]),
-      db.query('SELECT COUNT(*) AS c FROM analytics_games WHERE event_date = ?', [today]),
+      // CURDATE(), not a JS toISOString() date: that is the UTC day, which
+      // until 05:30 IST is still yesterday, so these tiles showed yesterday's
+      // totals every night.
+      db.query('SELECT COUNT(*) AS c FROM analytics_app WHERE event_date = CURDATE()'),
+      db.query('SELECT COUNT(*) AS c FROM analytics_games WHERE event_date = CURDATE()'),
       db.query('SELECT device, COUNT(*) AS c FROM analytics_app GROUP BY device'),
       db.query(`SELECT event_date AS date, COUNT(*) AS count FROM analytics_app
                 WHERE event_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
