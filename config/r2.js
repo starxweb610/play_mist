@@ -5,6 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const {
   S3Client,
   PutObjectCommand,
@@ -120,6 +121,67 @@ async function uploadFile(key, filePath, contentType, contentEncoding) {
   return getPublicUrl(key);
 }
 
+/**
+ * Build files worth compressing on the way to R2: engine code and text.
+ * Deliberately absent: Godot's .pck, images, audio and video are compressed
+ * already (a .pck shrinks ~4%), and Unity's .unityweb is decoded by its own
+ * loader, not by the browser.
+ */
+const COMPRESSIBLE_EXTENSIONS = new Set([
+  '.wasm', '.js', '.mjs', '.html', '.htm', '.css', '.json', '.svg',
+]);
+
+// 9 is the last cheap level: a 38 MB Godot .wasm becomes 7.6 MB in ~1.5s.
+// 10 and 11 save another ~1 MB for 20–50s of CPU inside the upload request.
+const BROTLI_QUALITY = 9;
+
+/**
+ * Uploads one file of an extracted web build, brotli-compressing it first when
+ * that pays off. The object keeps its original key and is served with
+ * Content-Encoding: br, so the browser decodes it and the game never knows.
+ *
+ * That matters for Godot: Unity's loader asks for `foo.wasm.br` by name, but
+ * Godot's always asks for `index.wasm` — so a Godot build can't arrive
+ * pre-compressed, and its ~38 MB engine would otherwise ship raw.
+ *
+ * Files already carrying a .gz/.br suffix (Unity) go up exactly as before.
+ * A client that doesn't send Accept-Encoding: br still gets the original
+ * bytes — R2 decodes for it — so nothing has to opt in.
+ */
+async function uploadBuildFile(key, filePath) {
+  const contentType = getContentType(key);
+  const preEncoded  = getContentEncoding(key);
+  const ext = path.extname(key).toLowerCase();
+
+  if (preEncoded || !COMPRESSIBLE_EXTENSIONS.has(ext)) {
+    return uploadFile(key, filePath, contentType, preEncoded);
+  }
+
+  const source = fs.createReadStream(filePath);
+  const brotli = zlib.createBrotliCompress({
+    params: {
+      [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
+      [zlib.constants.BROTLI_PARAM_SIZE_HINT]: fs.statSync(filePath).size,
+    },
+  });
+  // pipe() doesn't forward errors: without this a failed read would leave the
+  // upload waiting forever on a stream that never ends.
+  source.on('error', err => brotli.destroy(err));
+
+  const upload = new Upload({
+    client: s3,
+    params: {
+      Bucket: BUCKET,
+      Key: key,
+      Body: source.pipe(brotli),
+      ContentType: contentType,
+      ContentEncoding: 'br',
+    },
+  });
+  await upload.done();
+  return getPublicUrl(key);
+}
+
 // ── Delete helpers ────────────────────────────────────────────────────────────
 async function deleteObject(key) {
   if (!key) return;
@@ -199,6 +261,7 @@ module.exports = {
   keyFromUrl,
   uploadBuffer,
   uploadFile,
+  uploadBuildFile,
   deleteObject,
   deletePrefix,
   listPrefix,

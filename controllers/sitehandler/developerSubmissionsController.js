@@ -199,7 +199,7 @@ exports.postApprove = async (req, res) => {
       await Promise.all(files.slice(i, i + CONCURRENCY).map(filePath => {
         const rel = path.relative(extractDir, filePath).replace(/\\/g, '/');
         const key = `${r2Prefix}/${rel}`;
-        return r2.uploadFile(key, filePath, r2.getContentType(rel), r2.getContentEncoding(rel));
+        return r2.uploadBuildFile(key, filePath);
       }));
     }
 

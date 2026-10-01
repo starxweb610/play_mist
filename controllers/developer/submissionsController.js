@@ -212,7 +212,7 @@ async function storeSubmission({ developer, zipPath, zipSize, referenceImageBuff
     for (let i = 0; i < files.length; i += CONCURRENCY) {
       await Promise.all(files.slice(i, i + CONCURRENCY).map(filePath => {
         const rel = path.relative(extractDir, filePath).replace(/\\/g, '/');
-        return r2.uploadFile(`${previewPrefix}/${rel}`, filePath, r2.getContentType(rel), r2.getContentEncoding(rel));
+        return r2.uploadBuildFile(`${previewPrefix}/${rel}`, filePath);
       }));
     }
 

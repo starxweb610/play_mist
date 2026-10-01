@@ -362,14 +362,15 @@ exports.postUpload = async (req, res) => {
       await r2.deletePrefix(`${r2Prefix}/`);
 
       // Upload every extracted file to R2, preserving relative paths and
-      // setting Content-Type/Content-Encoding (handles Unity's .gz/.br builds)
+      // setting Content-Type/Content-Encoding (handles Unity's .gz/.br builds,
+      // and brotli-compresses engine code and text that arrived uncompressed)
       const files = walkFiles(extractDir);
       const CONCURRENCY = 5;
       for (let i = 0; i < files.length; i += CONCURRENCY) {
         await Promise.all(files.slice(i, i + CONCURRENCY).map(filePath => {
           const rel = path.relative(extractDir, filePath).replace(/\\/g, '/');
           const key = `${r2Prefix}/${rel}`;
-          return r2.uploadFile(key, filePath, r2.getContentType(rel), r2.getContentEncoding(rel));
+          return r2.uploadBuildFile(key, filePath);
         }));
       }
 
@@ -456,8 +457,7 @@ exports.postUploadDemo = async (req, res) => {
     for (let i = 0; i < files.length; i += CONCURRENCY) {
       await Promise.all(files.slice(i, i + CONCURRENCY).map(filePath => {
         const rel = path.relative(extractDir, filePath).replace(/\\/g, '/');
-        return r2.uploadFile(`${r2Prefix}/${rel}`, filePath,
-          r2.getContentType(rel), r2.getContentEncoding(rel));
+        return r2.uploadBuildFile(`${r2Prefix}/${rel}`, filePath);
       }));
     }
     await r2.uploadFile(`${r2Prefix}/game.zip`, zipFile.path, 'application/zip');
