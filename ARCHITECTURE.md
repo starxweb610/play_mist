@@ -321,7 +321,6 @@ React 18 + Vite, **no router library and no state library** — navigation is pl
 |---|---|
 | `WebGLPlayerPlugin` | manages downloaded game files; starts a **local HTTP server on :8765** serving an extracted game build |
 | `GameViewerPlugin` (+ `GameViewerActivity`) | opens a fullscreen native WebView pointed at the local server, with orientation lock |
-| `PremiumGamePlugin` (+ `PremiumGameActivity`) | launches a downloaded **Unity Addressables** premium build in the embedded Unity runtime (§6.5) |
 | `GamesSignInPlugin` | Google Play Games sign-in → server auth code for §4.1; also `submitScore`/`showLeaderboard` for the global XP leaderboard (native PGS overlay, opened from Profile & Settings → Compete; lifetime XP auto-submitted whenever `xp` changes in AppContext — with a brief auth-settle poll, since PGS v2 auto-auth finishes *after* boot; opening the board re-submits current XP as a self-heal; needs `VITE_GPGS_LEADERBOARD_ID`) |
 
 ### 6.2 Screen & state model
@@ -372,24 +371,6 @@ tap Play → confirm modal (skippable after first success)
 ```
 
 Key invariant: **there is no offline entitlement** — a launch always requires a live server-side deduction.
-
-### 6.5 Premium Unity games (Addressables)
-
-Premium titles can ship as Unity content instead of WebGL, to use native GPU/CPU. `games.build_format` (`webgl` default | `unity_addressables`) is set **from the zip's contents at upload** — a premium zip with a `catalog*.json` + `.bundle` files and no `index.html` goes to R2 as `games/unity/<slug>/game.zip` only (no extraction, no `play_url`). The API exposes it as `buildformat`.
-
-```
-unity_runtime (Unity 6000.3, Addressables + PlayMaker 2 + DOTween Pro)
-  Playmist → Premium → 2. Build Premium Game Zip   → zip → /sitehandler upload
-  Playmist → Premium → 3. Export Android Runtime   → gaming_app/scripts/sync-unity-runtime.sh
-                                                     → android/unityLibrary (gitignored, ~1.7 GB)
-app: LaunchModal → same download/extract into filesDir/<id> (On Device list + delete still apply)
-  → PremiumGame.launch → PremiumGameActivity (own `:unity` process)
-  → PremiumGameLauncher.cs loads catalog from that folder, rewrites
-    https://playmist-premium.invalid/content/* to it, activates the scene addressed "boot"
-  → back finishes the activity; the process dies with it, so every launch is a fresh Unity boot
-```
-
-Constraints: premium content can only use code compiled into the runtime (games are built from PlayMaker FSMs); content must be built with the same Unity/package versions and project settings (tags, layers, URP assets) as the shipped runtime; the runtime is arm64-only and needs API 25 (the app keeps minSdk 22 and refuses the launch below it). The runtime keeps all managed/engine code (no stripping), since stripping only sees the launcher scene. Playmist SDK services are not bridged into Unity yet.
 
 ---
 

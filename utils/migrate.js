@@ -128,14 +128,6 @@ exports.runMigrations = async () => {
     await migrateColumn('games', 'demo_enabled', 'TINYINT(1) DEFAULT 0 AFTER demo_version');
     await migrateColumn('games', 'demo_size_bytes', 'BIGINT DEFAULT NULL AFTER demo_enabled');
 
-    // ── Build format ──────────────────────────────────────────────────────────
-    // How the app runs the uploaded zip. 'webgl' (every pre-existing row) is
-    // served locally into a WebView; 'unity_addressables' is a premium build —
-    // Addressables catalog + Android bundles — loaded by the Unity runtime
-    // embedded in the app. Set from the zip's contents at upload, never by hand.
-    await migrateColumn('games', 'build_format',
-      "ENUM('webgl','unity_addressables') NOT NULL DEFAULT 'webgl' AFTER type");
-
     // How to play — supplied by the developer on the submit form and synced
     // over when their store listing is submitted. Rendered on the game page.
     await migrateColumn('games', 'controls', 'TEXT DEFAULT NULL AFTER long_description');
