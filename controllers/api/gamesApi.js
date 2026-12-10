@@ -81,7 +81,7 @@ async function collectAdFiles(filePath, type) {
 const GAME_LIST_COLUMNS = `
        g.id, g.title, g.slug, g.short_description, g.long_description, g.controls,
        g.play_url, g.thumbnail_url, g.secondary_thumbnail, g.promotional_thumbnail, g.trailer_url,
-       g.orientation, g.version, g.type, g.build_format, g.is_active, g.is_featured, g.created_at,
+       g.orientation, g.version, g.type, g.is_active, g.is_featured, g.created_at,
        g.file_path, g.zip_url,
        g.genre, g.studio, g.size, g.size_bytes, g.credits_cost, g.flag,
        (SELECT COUNT(*)       FROM analytics_games ag WHERE ag.game_id = g.id) AS play_count,
@@ -130,8 +130,6 @@ async function mapGameRow(g, tagsMap, screenshotsMap) {
     gameorientation:      g.orientation || 'landscape',
     gameversion:          g.version    || '1.0.0',
     gametype:             g.type,
-    // 'webgl' | 'unity_addressables' — which player the app launches the zip in
-    buildformat:          g.build_format || 'webgl',
     gamestatus:           g.is_active ? 'active' : 'inactive',
     isFeatured:           g.is_featured === 1,
     zipurl:               g.zip_url    || '',
