@@ -202,7 +202,7 @@ exports.getPopularGames = async (req, res) => {
        FROM games g
        WHERE g.is_active = 1
        ORDER BY recent_play_count DESC, g.id DESC
-       LIMIT 5`
+       LIMIT 10`
     );
 
     const { tagsMap, screenshotsMap } = await fetchTagsAndScreenshotsMaps();

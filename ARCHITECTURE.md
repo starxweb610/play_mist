@@ -104,7 +104,8 @@ db/playmist.sql         ⚠ historical snapshot — the live schema is defined b
 
 - **Registration is username-only** (`POST /api/v1/auth/register`) — no password, no email. The app auto-generates/asks for a handle on first run. Response includes a 1h **access token** and 7d **refresh token** (JWT, secrets in `.env`).
 - **Durable identity via Google Play Games** (`POST /api/v1/auth/gpgs`): the app exchanges a PGS server auth code; `utils/gpgs.js` verifies it with Google and anchors the account to `gpgs_player_id`, so users survive reinstalls/device changes. (Built June 2026; needs Play Console OAuth config to be fully live.)
-- **Web QR pairing** (`/auth/web-link/*`): a browser requests a short-lived code, shows a QR; the phone app scans and approves it; the browser polls until it receives the same user's tokens.
+- **Account deletion** (`DELETE /api/v1/user/account`, `authApi.deleteAccount`): the app's Profile Settings → Delete account. Deletes the `users` row in a transaction; per-user tables cascade, analytics/tickets/feedback are unlinked (`user_id = NULL`), a custom R2 avatar is removed. `/auth/refresh` rejects tokens of deleted users (403). The smoke test exercises it on its throwaway user.
+- **Web QR pairing** was removed 2026-12-11 (endpoints and app code). The `web_link_sessions` table is left in place, unused.
 - A dead refresh token (4xx) means "re-register"; network/5xx means "keep session, retry" — the app distinguishes these deliberately.
 - **Voluntary email linking** (`controllers/api/profileApi.js`): users may link an email from Profile Settings — 6-digit OTP (SHA-256 stored, 10-min expiry, 60s resend cooldown, 5 attempts) mailed via the shared mailer, verified emails unique across accounts (blocks reward farming). First verification grants the **"The Activist"** achievement (500 XP + 300 credits, once per account). Registration stubs (`<username>@playmist.local`) are never exposed to clients. Same controller: display name/bio updates and custom avatar upload (jpeg/png/webp ≤5 MB → R2 `avatars/`, replaces previous custom upload). **Avatar precedence:** a custom-uploaded picture (R2 `avatars/` prefix) always wins — the PGS portrait syncs in `gpgsAuth` and `gpgsSyncAvatar` (the latter runs silently on every app open) skip accounts with a custom avatar.
 
@@ -333,9 +334,9 @@ SplashScreen → SetupUserScreen (auto-registration) → OnboardingScreen
   → active tab: Dashboard | PremiumTab | MiniTab | MyGamesTab   (BottomNav)
       + overlay: GameDetailScreen
       + modals: profile, profile-settings (name/bio/avatar/email-OTP form),
-        wallet, search, support, launch-confirm, web-link,
+        wallet, search, support, launch-confirm,
         rate-game, download, out-of-credits, no-internet, welcome-bonus,
-        transactions-history, see-all lists,
+        transactions-history ("See all" on the Dashboard switches to the center tab, which lists every game),
         coming-soon (in-development detail), demo-feedback (§5.5)
       + achievement-unlock banner, Toast
 ```
@@ -350,8 +351,7 @@ First run: auto-register a username → welcome-bonus modal (unless the account 
 | `storage.js` | Capacitor Preferences on device / localStorage on web (tokens, flags) |
 | `ads.js` | AdMob: interstitial every **2nd** free-game launch; rewarded ads for credits |
 | `gpgs.js` | Play Games sign-in wrapper |
-| `pushNotifications.js` | FCM token registration + permission |
-| `webLink.js` | QR pairing client (§4.1) |
+| `pushNotifications.js` | FCM token registration + permission (asked only after the in-app "why notifications" pre-prompt; "Never ask again" stops it) |
 
 ### 6.4 Game launch flow (the critical path, `components/LaunchModal.jsx`)
 
