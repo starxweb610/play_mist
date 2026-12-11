@@ -99,9 +99,18 @@ exports.refresh = async (req, res) => {
       return res.status(400).json({ error: 'Refresh token is required' });
     }
 
-    jwt.verify(refreshToken, refreshSecret, (err, decoded) => {
+    jwt.verify(refreshToken, refreshSecret, async (err, decoded) => {
       if (err) {
         return res.status(403).json({ error: 'Invalid or expired refresh token' });
+      }
+
+      // A deleted account's refresh token must not keep minting access tokens.
+      try {
+        const [rows] = await db.query('SELECT id FROM users WHERE id = ?', [decoded.id]);
+        if (!rows.length) return res.status(403).json({ error: 'Account no longer exists' });
+      } catch (dbErr) {
+        console.error('refresh user check failed:', dbErr);
+        return res.status(500).json({ error: 'Could not refresh session' });
       }
 
       const accessToken = jwt.sign(
@@ -280,102 +289,55 @@ exports.gpgsSyncAvatar = async (req, res) => {
   }
 };
 
-// ── Web QR pairing ──────────────────────────────────────────────────────────
-// The web build is an anonymous guest until it claims the phone's PGS-anchored
-// identity. Web asks for a short-lived link code (rendered as a QR); the phone
-// app (already authenticated) scans it and approves; web then redeems the code
-// for the same user's tokens. Codes are single-use and expire in ~2 minutes.
-const LINK_TTL_MS = 2 * 60 * 1000;
-
-exports.webLinkStart = async (req, res) => {
+/**
+ * DELETE /api/v1/user/account
+ * Permanently deletes the signed-in player's account (App Store guideline
+ * 5.1.1(v); Play's account-deletion policy).
+ *
+ * Every per-user table (credits ledger, saves, XP, achievements, ratings, push
+ * tokens, notification reads, demo feedback…) references users(id) ON DELETE
+ * CASCADE, so deleting the users row removes them. Analytics, tickets and
+ * feedback are ON DELETE SET NULL: kept, but no longer tied to anyone. Those
+ * three FKs were added by try/catch migrations on older databases, so the
+ * unlink is also done explicitly in case an FK is missing.
+ *
+ * Signing in again with the same Play Games account afterwards creates a new,
+ * empty account: gpgs_player_id is freed with the row.
+ */
+exports.deleteAccount = async (req, res) => {
+  const userId = req.user.id;
+  let conn;
   try {
-    const code = crypto.randomBytes(24).toString('base64url'); // ~32 chars
-    const expiresAt = new Date(Date.now() + LINK_TTL_MS);
-    await db.query(
-      'INSERT INTO web_link_sessions (code, status, expires_at) VALUES (?, ?, ?)',
-      [code, 'pending', expiresAt]
-    );
-    return res.json({
-      code,
-      qrPayload: `PMLINK:${code}`,
-      expiresIn: Math.floor(LINK_TTL_MS / 1000),
-    });
-  } catch (err) {
-    console.error('webLinkStart error:', err);
-    return res.status(500).json({ error: err.message });
-  }
-};
+    conn = await db.getConnection();
+    await conn.beginTransaction();
 
-exports.webLinkStatus = async (req, res) => {
-  try {
-    const { code } = req.query;
-    if (!code) return res.status(400).json({ error: 'code is required' });
-
-    const [rows] = await db.query(
-      'SELECT id, status, user_id, expires_at FROM web_link_sessions WHERE code = ?',
-      [code]
-    );
-    if (!rows.length) return res.json({ status: 'expired' });
-
-    const session = rows[0];
-    if (session.status === 'consumed') return res.json({ status: 'consumed' });
-    if (new Date(session.expires_at) < new Date()) return res.json({ status: 'expired' });
-    if (session.status !== 'approved' || !session.user_id) return res.json({ status: 'pending' });
-
-    // Approved → mint tokens once, then consume the code.
-    const [urows] = await db.query(
-      'SELECT id, username, credits, avatar FROM users WHERE id = ?',
-      [session.user_id]
-    );
-    if (!urows.length) {
-      await db.query('UPDATE web_link_sessions SET status = ? WHERE id = ?', ['consumed', session.id]);
-      return res.json({ status: 'expired' });
-    }
-    const user = urows[0];
-    const accessToken  = jwt.sign({ id: user.id, username: user.username }, accessSecret,  { expiresIn: '1h' });
-    const refreshToken = jwt.sign({ id: user.id, username: user.username }, refreshSecret, { expiresIn: '7d' });
-    await db.query('UPDATE web_link_sessions SET status = ? WHERE id = ?', ['consumed', session.id]);
-
-    return res.json({
-      status: 'approved',
-      user: { id: user.id, username: user.username, credits: user.credits, avatar: user.avatar || null },
-      accessToken,
-      refreshToken,
-    });
-  } catch (err) {
-    console.error('webLinkStatus error:', err);
-    return res.status(500).json({ error: err.message });
-  }
-};
-
-exports.webLinkApprove = async (req, res) => {
-  try {
-    const { code } = req.body;
-    if (!code) return res.status(400).json({ error: 'code is required' });
-
-    const [rows] = await db.query(
-      'SELECT id, status, expires_at FROM web_link_sessions WHERE code = ?',
-      [code]
-    );
-    if (!rows.length) return res.status(404).json({ error: 'Invalid link code' });
-
-    const session = rows[0];
-    if (new Date(session.expires_at) < new Date()) {
-      return res.status(410).json({ error: 'Link code expired' });
-    }
-    if (session.status !== 'pending') {
-      return res.status(409).json({ error: 'Link code already used' });
+    const [rows] = await conn.query('SELECT avatar FROM users WHERE id = ? FOR UPDATE', [userId]);
+    if (!rows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'User not found' });
     }
 
-    // The authenticated phone vouches for the web session with its own user id.
-    await db.query(
-      'UPDATE web_link_sessions SET status = ?, user_id = ? WHERE id = ?',
-      ['approved', req.user.id, session.id]
-    );
+    for (const table of ['analytics_games', 'analytics_app', 'tickets', 'feedbacks']) {
+      await conn.query(`UPDATE ${table} SET user_id = NULL WHERE user_id = ?`, [userId]);
+    }
+    await conn.query('DELETE FROM users WHERE id = ?', [userId]);
+    await conn.commit();
+
+    // A custom avatar lives in our R2 bucket; a PGS portrait is Google's.
+    if (isCustomAvatar(rows[0].avatar)) {
+      const { deleteObject, keyFromUrl } = require('../../config/r2');
+      deleteObject(keyFromUrl(rows[0].avatar))
+        .catch((e) => console.warn('deleteAccount avatar cleanup failed:', e.message));
+    }
+
+    console.log(`Account ${userId} deleted at the user's request`);
     return res.json({ success: true });
   } catch (err) {
-    console.error('webLinkApprove error:', err);
-    return res.status(500).json({ error: err.message });
+    if (conn) await conn.rollback().catch(() => {});
+    console.error('deleteAccount error:', err);
+    return res.status(500).json({ error: 'Could not delete the account. Please try again.' });
+  } finally {
+    if (conn) conn.release();
   }
 };
 

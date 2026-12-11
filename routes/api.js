@@ -48,9 +48,6 @@ v1Router.post('/auth/register', authApi.register);
 v1Router.post('/auth/refresh', authApi.refresh);
 v1Router.post('/auth/gpgs', authApi.gpgsAuth);
 v1Router.post('/auth/gpgs/avatar', verifyJwt, authApi.gpgsSyncAvatar);
-v1Router.post('/auth/web-link/start',   authApi.webLinkStart);
-v1Router.get ('/auth/web-link/status',  authApi.webLinkStatus);
-v1Router.post('/auth/web-link/approve', verifyJwt, authApi.webLinkApprove);
 
 // Image/file proxy to bypass Nginx regex interception
 v1Router.get('/image-proxy', gamesApi.imageProxy);
@@ -92,6 +89,9 @@ v1Router.get('/user/profile',       verifyJwt, sdkLog('getCredits', { scope: 'ac
 v1Router.get('/user/transactions',  verifyJwt, authApi.getTransactions);
 v1Router.post('/user/deduct-credits', verifyJwt, authApi.deductCredits);
 v1Router.get('/user/tickets',       verifyJwt, ticketsApi.getUserTickets);
+
+// Permanent, user-initiated account deletion (App Store guideline 5.1.1(v)).
+v1Router.delete('/user/account',    verifyJwt, authApi.deleteAccount);
 
 // Profile settings: display name/bio, custom avatar, voluntary email linking
 v1Router.post('/user/profile/update',   verifyJwt, profileApi.updateProfile);

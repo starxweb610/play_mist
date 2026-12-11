@@ -203,6 +203,26 @@ async function main() {
       const res = await request('/api/v1/notifications', { headers: authed(accessToken) });
       expect(res.status === 200, `HTTP ${res.status}`);
     });
+
+    await check('Popular games (up to 10)', async () => {
+      const res = await request('/api/v1/popular-games', { headers: authed(accessToken) });
+      expect(res.status === 200, `HTTP ${res.status}`);
+      const body = await res.json();
+      expect(Array.isArray(body), 'response is not an array');
+      expect(body.length <= 10, `got ${body.length} games, cap is 10`);
+      expect(body.length >= Math.min(10, games.length), `got ${body.length}, expected min(10, catalog size ${games.length})`);
+    });
+
+    // Last authenticated check: it removes the throwaway user.
+    await check('Delete account (refresh token rejected afterwards)', async () => {
+      const res = await request('/api/v1/user/account', { method: 'DELETE', headers: authed(accessToken) });
+      expect(res.status === 200, `HTTP ${res.status}`);
+      const refresh = await request('/api/v1/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      });
+      expect(refresh.status === 403, `refresh after delete returned HTTP ${refresh.status}, expected 403`);
+    });
   }
 
   // ── Cleanup: remove the throwaway user (and any stragglers from crashed runs)
