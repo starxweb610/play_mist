@@ -23,6 +23,7 @@ const helmet  = require('helmet');
 const session = require('express-session');
 const flash   = require('connect-flash');
 const cors    = require('cors');
+const compression = require('compression');
 const db      = require('./config/database');
 
 const publicRoutes      = require('./routes/index');
@@ -32,6 +33,7 @@ const developerRoutes   = require('./routes/developer');
 
 const profileRoutes     = require('./routes/profiles');
 const { MySQLSessionStore } = require('./utils/sessionStore');
+const { setBuildHeaders } = require('./utils/contentEncoding');
 
 const app  = express();
 app.use(cors());
@@ -45,6 +47,11 @@ app.set('trust proxy', 'loopback');
 // ─── Security ────────────────────────────────────────────────────────────────
 app.use(helmet({ contentSecurityPolicy: false }));
 
+// ─── Compression ─────────────────────────────────────────────────────────────
+// Brotli or gzip, whichever the client accepts, for pages, API JSON, CSS and JS.
+// Files that are compressed already (Unity builds, zips, images) pass through.
+app.use(compression());
+
 // ─── Logging ─────────────────────────────────────────────────────────────────
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
@@ -55,9 +62,9 @@ app.set('views', path.join(__dirname, 'views'));
 // ─── Static Files ────────────────────────────────────────────────────────────
 // redirect: false — 'public/games' is a real directory, but '/games' must
 // reach our game-library route rather than getting a 301 to '/games/'.
-app.use(express.static(path.join(__dirname, 'public'), { redirect: false }));
+app.use(express.static(path.join(__dirname, 'public'), { redirect: false, setHeaders: setBuildHeaders }));
 // Serve premium/addressable game assets (extracted ZIPs in uploads/games/premium)
-app.use('/games/premium', express.static(path.join(__dirname, 'uploads', 'games', 'premium')));
+app.use('/games/premium', express.static(path.join(__dirname, 'uploads', 'games', 'premium'), { setHeaders: setBuildHeaders }));
 
 // ─── Body Parsers ────────────────────────────────────────────────────────────
 app.use(express.urlencoded({ extended: true }));
