@@ -8,6 +8,7 @@
     "dev": "nodemon server.js",
     "sync-db": "node scripts/sync-db.js",
     "backup-db": "node scripts/backup-db.js",
+    "test": "node --test test/*.test.js",
     "smoke-test": "node scripts/smoke-test.js",
     "create-admin": "node scripts/create-admin.js",
     "check-db": "node scripts/check-db.js"
@@ -17,6 +18,7 @@
     "@aws-sdk/lib-storage": "^3.1068.0",
     "adm-zip": "^0.5.16",
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.2",
     "connect-flash": "^0.1.1",
     "cors": "^2.8.6",
     "dotenv": "^16.4.5",

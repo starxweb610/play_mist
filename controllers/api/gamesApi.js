@@ -3,6 +3,7 @@ const fs   = require('fs');
 const path = require('path');
 const PATHS = require('../../config/paths');
 const r2   = require('../../config/r2');
+const { setBuildHeaders } = require('../../utils/contentEncoding');
 const { formatImagePath } = require('../../utils/images');
 const { formatBytes, formatCount, formatRating } = require('../../utils/format');
 
@@ -468,5 +469,6 @@ exports.imageProxy = (req, res) => {
 
   const contentType = contentTypes[ext] || 'application/octet-stream';
   res.setHeader('Content-Type', contentType);
+  setBuildHeaders(res, fullPath);
   res.sendFile(fullPath);
 };

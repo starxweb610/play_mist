@@ -47,6 +47,7 @@ The backend is a **single Express process** serving four distinct surfaces (§3)
 - **Domain:** `https://playmist.app` → nginx → `localhost:3798`.
 - **Process:** pm2 app **`playmist`** running as the **`deploy`** user in `/var/www/play_mist`, tracking `origin/main` of `github.com/starxweb610/play_mist`.
 - **Database:** MySQL 8.0, prod DB name **`playmist_db`** (local dev DB is `playmist` — the name comes from `.env`).
+- **Compression:** Express answers with brotli or gzip, whichever the client accepts (`compression` in `server.js`). Compressed Unity files (`.gz`, `.br`, `.unityweb`) are sent as they are with the matching `Content-Encoding`, here and on R2, so browsers unpack them natively (`utils/contentEncoding.js`). Builds uploaded to R2 before this keep their old headers until they are uploaded again.
 - **Storage:** one Cloudflare R2 bucket `playmist`, publicly readable via `R2_PUBLIC_URL` (a `pub-….r2.dev` URL). All game builds, thumbnails, screenshots, and DB backups live here (backups use random URL suffixes since the bucket is public).
 - **Local dev:** `npm run dev` (nodemon) on port `3002`; the app's Vite dev server points at it via `VITE_DEV_HOST`.
 
@@ -366,9 +367,15 @@ tap Play → confirm modal (skippable after first success)
   → native: WebGLPlayer serves the extracted build at localhost:8765,
     orientation locked, GameViewer opens fullscreen WebView
     (web dev fallback: built-in canvas Snake in GamePlayerScreen)
+  → the WebView loads the app's shared loader page, which starts the Unity or
+    Godot build from the downloaded files
   → log analytics game-play · add to library · every 6th launch queues
     the rating prompt for app resume
 ```
+
+**Leaving the download screen** gives up the launch, not the download: the build finishes in the background and a toast says it is ready. Launching the same game again joins the running download, and a launch that was paid for but never opened is not charged again until the app restarts (`services/gameLaunch.js`, in memory).
+
+**Shared loader** (`public/game-loader/` in the app repo): every Unity and Godot build starts from this one page, on Android and iOS, instead of its own `index.html`. Change the loading screen there and all games get it with the next app release. The build's own `index.html` must still be in the zip: its engine settings (Unity product name, `GODOT_CONFIG`) are read from it. A build's own page is used instead when it isn't a Unity or Godot build, loads scripts the loader doesn't know, or opts out with `<meta name="playmist-loader" content="off">`.
 
 Key invariant: **there is no offline entitlement** — a launch always requires a live server-side deduction.
 

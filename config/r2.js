@@ -16,6 +16,7 @@ const {
   CopyObjectCommand,
 } = require('@aws-sdk/client-s3');
 const { Upload } = require('@aws-sdk/lib-storage');
+const { encodingOf } = require('../utils/contentEncoding');
 
 const BUCKET = process.env.R2_BUCKET_NAME;
 const PUBLIC_URL = (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '');
@@ -73,13 +74,6 @@ function getContentType(filename) {
   return CONTENT_TYPES[ext] || 'application/octet-stream';
 }
 
-function getContentEncoding(filename) {
-  const lower = filename.toLowerCase();
-  if (lower.endsWith('.gz')) return 'gzip';
-  if (lower.endsWith('.br')) return 'br';
-  return undefined;
-}
-
 // ── Public URL helper ────────────────────────────────────────────────────────
 function getPublicUrl(key) {
   return `${PUBLIC_URL}/${key}`;
@@ -124,8 +118,7 @@ async function uploadFile(key, filePath, contentType, contentEncoding) {
 /**
  * Build files worth compressing on the way to R2: engine code and text.
  * Deliberately absent: Godot's .pck, images, audio and video are compressed
- * already (a .pck shrinks ~4%), and Unity's .unityweb is decoded by its own
- * loader, not by the browser.
+ * already (a .pck shrinks ~4%), and so is Unity's .unityweb.
  */
 const COMPRESSIBLE_EXTENSIONS = new Set([
   '.wasm', '.js', '.mjs', '.html', '.htm', '.css', '.json', '.svg',
@@ -144,13 +137,15 @@ const BROTLI_QUALITY = 9;
  * Godot's always asks for `index.wasm` — so a Godot build can't arrive
  * pre-compressed, and its ~38 MB engine would otherwise ship raw.
  *
- * Files already carrying a .gz/.br suffix (Unity) go up exactly as before.
+ * Unity's files (.gz, .br, .unityweb) are compressed already: they go up as they
+ * are, labelled with their encoding so the browser unpacks them natively.
+ * (Unity's loader only unpacks .unityweb data that still arrives compressed.)
  * A client that doesn't send Accept-Encoding: br still gets the original
  * bytes — R2 decodes for it — so nothing has to opt in.
  */
 async function uploadBuildFile(key, filePath) {
   const contentType = getContentType(key);
-  const preEncoded  = getContentEncoding(key);
+  const preEncoded  = encodingOf(filePath);
   const ext = path.extname(key).toLowerCase();
 
   if (preEncoded || !COMPRESSIBLE_EXTENSIONS.has(ext)) {
@@ -256,7 +251,6 @@ async function downloadStream(key) {
 
 module.exports = {
   getContentType,
-  getContentEncoding,
   getPublicUrl,
   keyFromUrl,
   uploadBuffer,
