@@ -18,7 +18,7 @@ const { formatBytes, formatCount, formatRating } = require('./format');
  */
 const GAME_FIELDS = `
   games.id, games.title, games.slug, games.short_description, games.long_description,
-  games.controls, games.genre, games.type, games.orientation, games.version,
+  games.controls, games.genre, games.type, games.game_type, games.orientation, games.version,
   games.play_url, games.trailer_url, games.thumbnail_url, games.secondary_thumbnail,
   games.promotional_thumbnail, games.studio, games.size_bytes, games.credits_cost,
   games.flag, games.is_featured, games.developer_id, games.created_at,
@@ -57,7 +57,8 @@ function toCardView(g) {
 
     flag:        g.flag || null,
     isFeatured:  !!g.is_featured,
-    playable:    g.type === 'webgl' && !!g.play_url,
+    // Hardware-accelerated games only run in the app's Unity runtime.
+    playable:    g.type === 'webgl' && g.game_type !== 'hardware_accelerated' && !!g.play_url,
   };
 }
 

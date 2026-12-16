@@ -253,7 +253,7 @@ exports.getPlayGame = async (req, res) => {
     }
 
     const g = rows[0];
-    if (g.type !== 'webgl' || !g.play_url) {
+    if (g.type !== 'webgl' || g.game_type === 'hardware_accelerated' || !g.play_url) {
       return res.redirect(`/games/${slug}`);
     }
 

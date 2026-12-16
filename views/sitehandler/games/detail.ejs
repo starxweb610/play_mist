@@ -16,6 +16,7 @@
           <div style="display:flex;gap:8px;margin-top:6px;align-items:center">
             <span class="badge badge--<%= game.type %>"><%= game.type.toUpperCase() %></span>
             <span class="badge badge--orient"><%= game.orientation %></span>
+            <% if (game.game_type === 'hardware_accelerated') { %><span class="badge badge--orient">Hardware accelerated</span><% } %>
             <span class="badge <%= game.is_active ? 'badge--active' : 'badge--inactive' %>"><%= game.is_active ? 'Active' : 'Draft' %></span>
             <span class="text-dim text-sm">/<%= game.slug %></span>
           </div>
@@ -78,6 +79,23 @@
                   <option value="landscape" <%= game.orientation === 'landscape' ? 'selected' : '' %>>🖥️ Landscape</option>
                   <option value="portrait"  <%= game.orientation === 'portrait'  ? 'selected' : '' %>>📱 Portrait</option>
                 </select>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label">Build Type</label>
+                <select name="game_type" class="form-input" id="gameTypeSelect">
+                  <option value="webgl" <%= game.game_type !== 'hardware_accelerated' ? 'selected' : '' %>>🌐 WebGL (runs in a WebView)</option>
+                  <option value="hardware_accelerated" <%= game.game_type === 'hardware_accelerated' ? 'selected' : '' %>>🚀 Hardware accelerated (Unity runtime)</option>
+                </select>
+                <span class="text-dim text-sm">Save after changing it: the upload card on the right follows this setting.</span>
+              </div>
+              <div class="form-group" id="gameSceneGroup" <%- game.game_type === 'hardware_accelerated' ? '' : 'style="display:none"' %>>
+                <label class="form-label">Game Scene Address</label>
+                <input type="text" name="game_scene" class="form-input" maxlength="200"
+                       value="<%= game.game_scene || '' %>" placeholder="e.g. my_game/Main" />
+                <span class="text-dim text-sm">The Addressables address of the scene the runtime loads.</span>
               </div>
             </div>
 
@@ -266,7 +284,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               <span>Files uploaded</span>
             </div>
-            <% if ((game.type === 'webgl' || game.type === 'premium') && game.play_url) { %>
+            <% if (game.game_type !== 'hardware_accelerated' && game.play_url) { %>
               <div class="play-url-box">
                 <span class="play-url-label">Play URL</span>
                 <a href="<%= game.play_url %>" target="_blank" class="play-url-link"><%= game.play_url %> ↗</a>
@@ -282,6 +300,7 @@
         </div>
 
         <!-- Upload Zone -->
+        <% if (game.game_type !== 'hardware_accelerated') { %>
         <div class="form-card">
           <h3 class="form-card-title">
             Upload <%= game.type === 'premium' ? 'Game' : 'WebGL' %> Build (.zip)
@@ -310,6 +329,59 @@
             </button>
           </form>
         </div>
+        <% } else { %>
+        <!-- Hardware-accelerated build: one Addressables zip per platform -->
+        <div class="form-card">
+          <h3 class="form-card-title">🚀 Upload Hardware-Accelerated Builds</h3>
+          <div class="upload-hint">
+            <strong>Unity Addressables builds:</strong>
+            <ul>
+              <li>Made with <em>Playmist → Game → Build Upload Zips</em> in the Unity project</li>
+              <li>Each zip holds that platform's <code>catalog</code> and <code>.bundle</code> files</li>
+              <li>Upload one platform or several; each replaces only its own build</li>
+              <li>Players on a platform without a build don't see the game</li>
+              <li>Max 600 MB per zip; bump the version after re-uploading</li>
+            </ul>
+          </div>
+
+          <table class="hw-builds" style="width:100%;font-size:13px;margin:8px 0 12px">
+            <% game.hw_builds.forEach(b => { %>
+              <tr>
+                <td style="padding:4px 0"><strong><%= b.label %></strong></td>
+                <td style="padding:4px 0" class="<%= b.url ? '' : 'text-dim' %>">
+                  <% if (b.url) { %><a href="<%= b.url %>" target="_blank">Uploaded</a> · <%= b.sizeLabel %><% } else { %>No build<% } %>
+                </td>
+                <td style="padding:4px 0;text-align:right">
+                  <% if (b.url) { %>
+                    <form action="/sitehandler/games/<%= game.id %>/hw-build/<%= b.platform %>/delete" method="POST" style="margin:0"
+                          onsubmit="return confirm('Remove the <%= b.label %> build? Players on <%= b.label %> will stop seeing this game.')">
+                      <button type="submit" class="btn-admin-ghost" style="padding:2px 8px;font-size:12px">Remove</button>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </table>
+
+          <form action="/sitehandler/games/<%= game.id %>/upload-hw" method="POST"
+                enctype="multipart/form-data" id="hwUploadForm">
+            <div class="form-group">
+              <label class="form-label">Game Scene Address <span class="req">*</span></label>
+              <input type="text" name="game_scene" class="form-input" maxlength="200" required
+                     value="<%= game.game_scene || '' %>" placeholder="e.g. my_game/Main" />
+            </div>
+            <% game.hw_builds.forEach(b => { %>
+              <div class="form-group">
+                <label class="form-label"><%= b.label %> build (.zip)</label>
+                <input type="file" name="hw_<%= b.platform %>" accept=".zip" class="form-input" />
+              </div>
+            <% }) %>
+            <button type="submit" class="btn-admin-primary" style="width:100%;margin-top:4px" id="hwUploadBtn">
+              Upload Builds
+            </button>
+          </form>
+        </div>
+        <% } %>
 
         <!-- Demo build — only meaningful while the game is in development -->
         <div class="form-card">
@@ -564,6 +636,20 @@
   const dropText = document.getElementById('dropFilename');
   const uploadBtn = document.getElementById('uploadBtn');
 
+  // Build type: show the scene field only for hardware-accelerated games
+  const gameTypeSelect = document.getElementById('gameTypeSelect');
+  gameTypeSelect?.addEventListener('change', () => {
+    document.getElementById('gameSceneGroup').style.display =
+      gameTypeSelect.value === 'hardware_accelerated' ? '' : 'none';
+  });
+  document.getElementById('hwUploadForm')?.addEventListener('submit', () => {
+    const btn = document.getElementById('hwUploadBtn');
+    btn.textContent = '⏳ Uploading...';
+    btn.disabled = true;
+  });
+
+  // The WebGL drop zone only exists for WebGL games
+  if (zipInput) {
   zipInput.addEventListener('change', () => {
     if (zipInput.files[0]) {
       dropText.textContent = '📦 ' + zipInput.files[0].name;
@@ -588,6 +674,7 @@
     uploadBtn.textContent = '⏳ Uploading & Extracting...';
     uploadBtn.disabled = true;
   });
+  }
 
   // ── Image upload zones helper ────────────────────────────────────────────────
   function setupImageUploadZone(dropZoneId, inputId, filenameId, uploadBtnId, formId, previewImgId, placeholderId) {

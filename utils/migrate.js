@@ -132,6 +132,22 @@ exports.runMigrations = async () => {
     // over when their store listing is submitted. Rendered on the game page.
     await migrateColumn('games', 'controls', 'TEXT DEFAULT NULL AFTER long_description');
 
+    // ── Build type (utils/hwBuild.js) ─────────────────────────────────────────
+    // How the app runs the game: 'webgl' (every pre-existing row) in a WebView,
+    // 'hardware_accelerated' in the embedded Unity runtime. Independent of
+    // `type`, which is the price tier. A hardware-accelerated game has one
+    // Addressables zip per platform, and game_scene is the Addressables
+    // address of the scene the runtime loads.
+    await migrateColumn('games', 'game_type',
+      "ENUM('webgl','hardware_accelerated') NOT NULL DEFAULT 'webgl' AFTER type");
+    await migrateColumn('games', 'game_scene', 'VARCHAR(200) DEFAULT NULL AFTER game_type');
+    await migrateColumn('games', 'hw_android_zip_url',    'VARCHAR(500) DEFAULT NULL AFTER zip_url');
+    await migrateColumn('games', 'hw_android_size_bytes', 'BIGINT DEFAULT NULL AFTER hw_android_zip_url');
+    await migrateColumn('games', 'hw_ios_zip_url',        'VARCHAR(500) DEFAULT NULL AFTER hw_android_size_bytes');
+    await migrateColumn('games', 'hw_ios_size_bytes',     'BIGINT DEFAULT NULL AFTER hw_ios_zip_url');
+    await migrateColumn('games', 'hw_pc_zip_url',         'VARCHAR(500) DEFAULT NULL AFTER hw_ios_size_bytes');
+    await migrateColumn('games', 'hw_pc_size_bytes',      'BIGINT DEFAULT NULL AFTER hw_pc_zip_url');
+
     // ── users columns ─────────────────────────────────────────────────────────
     await migrateColumn('users', 'credits',         'INT DEFAULT 1000 AFTER avatar');
     await db.query('UPDATE users SET credits = 1000 WHERE credits IS NULL');

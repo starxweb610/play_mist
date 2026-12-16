@@ -7,6 +7,7 @@ const PATHS  = require('../../config/paths');
 const r2     = require('../../config/r2');
 const { formatBytes } = require('../../utils/format');
 const { toWebp, presetSize, ImageTooSmallError, IMMUTABLE_CACHE } = require('../../utils/images');
+const hw = require('../../utils/hwBuild');
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 /**
@@ -122,6 +123,7 @@ exports.getCreate = async (_req, res) => {
 // ── POST /sitehandler/games/create ──────────────────────────────────────────
 exports.postCreate = async (req, res) => {
   const { title, genre, orientation, type, short_description } = req.body;
+  const gameType = hw.normalizeGameType(req.body.game_type);
   if (!title || !genre || !orientation || !type || !short_description) {
     req.flash('error_msg', 'All fields are required.');
     return res.redirect('/sitehandler/games/create');
@@ -131,9 +133,9 @@ exports.postCreate = async (req, res) => {
 
   try {
     const [result] = await db.query(
-      `INSERT INTO games (title, slug, short_description, genre, type, orientation, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [title.trim(), slug, short_description.trim(), genre, type, orientation, req.session.admin.id]
+      `INSERT INTO games (title, slug, short_description, genre, type, game_type, orientation, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [title.trim(), slug, short_description.trim(), genre, type, gameType, orientation, req.session.admin.id]
     );
     req.flash('success_msg', `Game "${title}" created. Now add the details and upload files.`);
     res.redirect(`/sitehandler/games/${result.insertId}`);
@@ -177,6 +179,13 @@ exports.getDetail = async (req, res) => {
     game.promotional_thumbnail = formatAdminImagePath(game.promotional_thumbnail);
     // formatBytes isn't available inside EJS — precompute the demo size label
     game.demo_size_label = game.demo_size_bytes ? formatBytes(game.demo_size_bytes) : '';
+    // One row per platform for the hardware-accelerated upload card
+    game.hw_builds = hw.PLATFORMS.map(p => ({
+      platform:  p,
+      label:     hw.PLATFORM_LABELS[p],
+      url:       game[hw.BUILD_COLUMNS[p].url] || '',
+      sizeLabel: game[hw.BUILD_COLUMNS[p].size] ? formatBytes(game[hw.BUILD_COLUMNS[p].size]) : '',
+    }));
 
     const mappedScreenshots = screenshots.map(s => ({
       ...s,
@@ -213,6 +222,8 @@ exports.postUpdate = async (req, res) => {
     release_stage, expected_release, coming_soon_rank,
     tags, developer_id
   } = req.body;
+  const gameType  = hw.normalizeGameType(req.body.game_type);
+  const gameScene = (req.body.game_scene || '').trim() || null;
   // Which developer's public profile lists this game ('' = none)
   const developerId = /^\d+$/.test(String(developer_id || '')) ? Number(developer_id) : null;
   try {
@@ -228,13 +239,13 @@ exports.postUpdate = async (req, res) => {
     const base = slugify(title);
     const slug = await uniqueSlug(base, parseInt(id));
     await db.query(
-      `UPDATE games SET title=?, slug=?, genre=?, orientation=?, type=?,
+      `UPDATE games SET title=?, slug=?, genre=?, orientation=?, type=?, game_type=?, game_scene=?,
        short_description=?, long_description=?, controls=?, trailer_url=?,
        version=?, is_active=?, is_featured=?,
        studio=?, developer_id=?, credits_cost=?, flag=?,
        release_stage=?, expected_release=?, coming_soon_rank=? WHERE id=?`,
       [
-        title, slug, genre, orientation, type,
+        title, slug, genre, orientation, type, gameType, gameScene,
         short_description, long_description || null, controls?.trim() || null, trailer_url?.trim() || null,
         version || '1.0.0',
         isActiveNow,
@@ -361,6 +372,79 @@ exports.postUpload = async (req, res) => {
     await fse.remove(zipFile.path).catch(() => {});
     if (extractDir) await fse.remove(extractDir).catch(() => {});
   }
+};
+
+// ── POST /sitehandler/games/:id/upload-hw ───────────────────────────────────
+// Hardware-accelerated build: one Addressables zip per platform (fields
+// hw_android, hw_ios, hw_pc — each optional, each replaces only its own
+// platform) plus the scene address the runtime loads. The zips go to R2 as-is:
+// the app downloads the one for its platform and unpacks it on the device.
+exports.postUploadHw = async (req, res) => {
+  const { id } = req.params;
+  const files = hw.PLATFORMS
+    .map(p => ({ platform: p, file: req.files?.[`hw_${p}`]?.[0] }))
+    .filter(x => x.file);
+  const gameScene = (req.body.game_scene || '').trim();
+
+  try {
+    const [rows] = await db.query('SELECT * FROM games WHERE id = ?', [id]);
+    if (!rows.length) throw new Error('Game not found');
+    const game = rows[0];
+    if (!hw.isHardwareAccelerated(game)) {
+      throw new Error('Set Build type to "Hardware accelerated" and save the details first.');
+    }
+    if (!gameScene) throw new Error('Game scene address is required.');
+    if (gameScene.length > 200) throw new Error('Game scene address is too long (200 characters max).');
+
+    // Check every zip before uploading any, so a bad one changes nothing.
+    const checked = files.map(({ platform, file }) => {
+      try {
+        return { platform, file, info: hw.inspectAddressablesZip(file.path) };
+      } catch (err) {
+        throw new Error(`${hw.PLATFORM_LABELS[platform]} zip: ${err.message}`);
+      }
+    });
+
+    for (const { platform, file } of checked) {
+      const key = `games/unity/${game.slug}/${platform}.zip`;
+      await r2.uploadFile(key, file.path, 'application/zip');
+      const sizeBytes = fs.statSync(file.path).size;
+      const cols = hw.BUILD_COLUMNS[platform];
+      await db.query(
+        `UPDATE games SET ${cols.url}=?, ${cols.size}=? WHERE id=?`,
+        [r2.getPublicUrl(key), sizeBytes, id]
+      );
+    }
+    await db.query('UPDATE games SET game_scene=? WHERE id=?', [gameScene, id]);
+
+    const done = checked.map(c => `${hw.PLATFORM_LABELS[c.platform]} (${c.info.bundleCount} bundles)`);
+    req.flash('success_msg', done.length
+      ? `✅ Uploaded ${done.join(', ')}. Bump the version so installed copies re-download.`
+      : '✅ Game scene saved.');
+  } catch (err) {
+    req.flash('error_msg', 'Upload failed: ' + err.message);
+  }
+  for (const { file } of files) await fse.remove(file.path).catch(() => {});
+  res.redirect(`/sitehandler/games/${id}`);
+};
+
+// ── POST /sitehandler/games/:id/hw-build/:platform/delete ───────────────────
+// Takes one platform's build down. Players on that platform stop seeing the
+// game (the API only lists a hardware-accelerated game where it has a build).
+exports.postDeleteHwBuild = async (req, res) => {
+  const { id, platform } = req.params;
+  try {
+    if (!hw.PLATFORMS.includes(platform)) throw new Error('Unknown platform');
+    const [rows] = await db.query('SELECT slug FROM games WHERE id = ?', [id]);
+    if (!rows.length) throw new Error('Game not found');
+    await r2.deleteObject(`games/unity/${rows[0].slug}/${platform}.zip`).catch(() => {});
+    const cols = hw.BUILD_COLUMNS[platform];
+    await db.query(`UPDATE games SET ${cols.url}=NULL, ${cols.size}=NULL WHERE id=?`, [id]);
+    req.flash('success_msg', `${hw.PLATFORM_LABELS[platform]} build removed.`);
+  } catch (err) {
+    req.flash('error_msg', 'Remove failed: ' + err.message);
+  }
+  res.redirect(`/sitehandler/games/${id}`);
 };
 
 // ── POST /sitehandler/games/:id/upload-demo ──────────────────────────────────
@@ -604,6 +688,8 @@ exports.postDelete = async (req, res) => {
 
       // R2: remove the extracted build + zip for this game
       await r2.deletePrefix(`games/webgl/${game.slug}/`).catch(() => {});
+      // Hardware-accelerated builds (one zip per platform)
+      await r2.deletePrefix(`games/unity/${game.slug}/`).catch(() => {});
 
       // R2: remove thumbnail / secondary / promotional images and screenshots
       const [screenshots] = await db.query('SELECT image_url FROM game_screenshots WHERE game_id = ?', [req.params.id]);

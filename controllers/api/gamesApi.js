@@ -6,6 +6,7 @@ const r2   = require('../../config/r2');
 const { setBuildHeaders } = require('../../utils/contentEncoding');
 const { formatImagePath } = require('../../utils/images');
 const { formatBytes, formatCount, formatRating } = require('../../utils/format');
+const { HW_COLUMNS_SQL, buildForPlatform, clientPlatform, visibleToPlatformSql } = require('../../utils/hwBuild');
 
 /**
  * GET /api/v1/all-games
@@ -27,6 +28,12 @@ const { formatBytes, formatCount, formatRating } = require('../../utils/format')
  * gameversion            →  version
  * gametype               →  type
  * gamestatus             →  is_active → 'active' | 'inactive'
+ * game_type              →  game_type: 'webgl' | 'hardware_accelerated'
+ * game_scene             →  game_scene (Addressables address; null for webgl)
+ * zipurl / size          →  zip_url / size_bytes, or for a hardware-accelerated
+ *                            game the zip of the platform the client names
+ *                            (?platform= or X-Playmist-Platform: android|ios|pc).
+ *                            Without one, those games are left out entirely.
  * adFiles                →  public URLs for every file inside the premium
  *                            addressables directory (empty for webgl games)
  */
@@ -83,7 +90,7 @@ const GAME_LIST_COLUMNS = `
        g.id, g.title, g.slug, g.short_description, g.long_description, g.controls,
        g.play_url, g.thumbnail_url, g.secondary_thumbnail, g.promotional_thumbnail, g.trailer_url,
        g.orientation, g.version, g.type, g.is_active, g.is_featured, g.created_at,
-       g.file_path, g.zip_url,
+       g.file_path, g.zip_url, ${HW_COLUMNS_SQL('g')},
        g.genre, g.studio, g.size, g.size_bytes, g.credits_cost, g.flag,
        (SELECT COUNT(*)       FROM analytics_games ag WHERE ag.game_id = g.id) AS play_count,
        (SELECT AVG(gr.rating) FROM game_ratings    gr WHERE gr.game_id = g.id) AS avg_rating,
@@ -114,13 +121,19 @@ async function fetchTagsAndScreenshotsMaps() {
   return { tagsMap, screenshotsMap };
 }
 
-// Field names mirror the GameInfo.cs model in Unity exactly (see header note)
-async function mapGameRow(g, tagsMap, screenshotsMap) {
+// Field names mirror the GameInfo.cs model in Unity exactly (see header note).
+// `platform` is the client's (clientPlatform): it picks which build a
+// hardware-accelerated game answers with. Callers only pass rows that
+// visibleToPlatformSql let through, so that build exists.
+async function mapGameRow(g, tagsMap, screenshotsMap, platform = null) {
+  const build = buildForPlatform(g, platform) || { zipUrl: '', sizeBytes: null };
+  const isHw  = g.game_type === 'hardware_accelerated';
   return {
     id:                   String(g.id),
     slug:                 g.slug || null,
     gamename:             g.title,
-    gameurl:              g.play_url  || '',
+    // A hardware-accelerated game has no web build to open.
+    gameurl:              isHw ? '' : (g.play_url || ''),
     description:          g.long_description || g.short_description || '',
     controls:             g.controls || '',
     imageurl:             formatImagePath(g.thumbnail_url),
@@ -131,17 +144,21 @@ async function mapGameRow(g, tagsMap, screenshotsMap) {
     gameorientation:      g.orientation || 'landscape',
     gameversion:          g.version    || '1.0.0',
     gametype:             g.type,
+    // How the app runs it: 'webgl' → WebView, 'hardware_accelerated' → Unity
+    // runtime loading `game_scene` from the downloaded Addressables build.
+    game_type:            isHw ? 'hardware_accelerated' : 'webgl',
+    game_scene:           isHw ? (g.game_scene || '') : null,
     gamestatus:           g.is_active ? 'active' : 'inactive',
     isFeatured:           g.is_featured === 1,
-    zipurl:               g.zip_url    || '',
-    adFiles:              g.type === 'premium' ? await collectAdFiles(g.file_path, g.type) : [],
+    zipurl:               build.zipUrl,
+    adFiles:              g.type === 'premium' && !isHw ? await collectAdFiles(g.file_path, g.type) : [],
     genre:                g.genre || '',
     studio:               g.studio || '',
     // size_bytes (auto-captured at upload) wins; legacy manual `size` is the fallback
     // Measured from the uploaded build only. The legacy manual `size` column
     // defaults to the string '24MB', so falling back to it quoted a made-up
     // size for every game that never had one entered.
-    size:                 g.size_bytes ? formatBytes(g.size_bytes) : '',
+    size:                 build.sizeBytes ? formatBytes(build.sizeBytes) : '',
     plays:                formatCount(g.play_count),
     rating:               formatRating(g.avg_rating),
     ratingCount:          Number(g.rating_count) || 0,
@@ -153,16 +170,17 @@ async function mapGameRow(g, tagsMap, screenshotsMap) {
 }
 
 exports.getAllGames = async (req, res) => {
+  const platform = clientPlatform(req);
   try {
     const [rows] = await db.query(
       `SELECT ${GAME_LIST_COLUMNS}
        FROM games g
-       WHERE g.is_active = 1
+       WHERE g.is_active = 1 AND ${visibleToPlatformSql(platform)}
        ORDER BY g.is_featured DESC, g.created_at DESC`
     );
 
     const { tagsMap, screenshotsMap } = await fetchTagsAndScreenshotsMaps();
-    const games = await Promise.all(rows.map(g => mapGameRow(g, tagsMap, screenshotsMap)));
+    const games = await Promise.all(rows.map(g => mapGameRow(g, tagsMap, screenshotsMap, platform)));
 
     // Unity's JsonUtility expects a plain JSON array at the root
     res.json(games);
@@ -173,17 +191,18 @@ exports.getAllGames = async (req, res) => {
 };
 
 exports.getLatestGames = async (req, res) => {
+  const platform = clientPlatform(req);
   try {
     const [rows] = await db.query(
       `SELECT ${GAME_LIST_COLUMNS}
        FROM games g
-       WHERE g.is_active = 1
+       WHERE g.is_active = 1 AND ${visibleToPlatformSql(platform)}
        ORDER BY g.created_at DESC, g.id DESC
        LIMIT 8`
     );
 
     const { tagsMap, screenshotsMap } = await fetchTagsAndScreenshotsMaps();
-    const games = await Promise.all(rows.map(g => mapGameRow(g, tagsMap, screenshotsMap)));
+    const games = await Promise.all(rows.map(g => mapGameRow(g, tagsMap, screenshotsMap, platform)));
 
     res.json(games);
   } catch (err) {
@@ -193,6 +212,7 @@ exports.getLatestGames = async (req, res) => {
 };
 
 exports.getPopularGames = async (req, res) => {
+  const platform = clientPlatform(req);
   try {
     // Popularity ranks by last-7-days plays; displayed `plays` stays all-time
     const [rows] = await db.query(
@@ -201,13 +221,13 @@ exports.getPopularGames = async (req, res) => {
                WHERE a.game_id = g.id
                  AND a.event_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)) AS recent_play_count
        FROM games g
-       WHERE g.is_active = 1
+       WHERE g.is_active = 1 AND ${visibleToPlatformSql(platform)}
        ORDER BY recent_play_count DESC, g.id DESC
        LIMIT 10`
     );
 
     const { tagsMap, screenshotsMap } = await fetchTagsAndScreenshotsMaps();
-    const games = await Promise.all(rows.map(g => mapGameRow(g, tagsMap, screenshotsMap)));
+    const games = await Promise.all(rows.map(g => mapGameRow(g, tagsMap, screenshotsMap, platform)));
 
     res.json(games);
   } catch (err) {

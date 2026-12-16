@@ -80,6 +80,28 @@
         </div>
 
         <div class="form-group">
+          <label class="form-label">Build Type <span class="req">*</span></label>
+          <div class="radio-cards">
+            <label class="radio-card">
+              <input type="radio" name="game_type" value="webgl" checked />
+              <span class="rc-body">
+                <span class="rc-icon">🌐</span>
+                <span class="rc-title">WebGL</span>
+                <span class="rc-sub">One zip, runs in a WebView</span>
+              </span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="game_type" value="hardware_accelerated" />
+              <span class="rc-body">
+                <span class="rc-icon">🚀</span>
+                <span class="rc-title">Hardware Accelerated</span>
+                <span class="rc-sub">Unity Addressables for Android, iOS and PC</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
           <label class="form-label">
             Short Description <span class="req">*</span>
             <span class="char-counter" id="descCounter">0 / 200</span>

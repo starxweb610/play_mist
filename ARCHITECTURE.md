@@ -393,6 +393,28 @@ tap Play → confirm modal (skippable after first success)
 
 Key invariant: **there is no offline entitlement** — a launch always requires a live server-side deduction.
 
+### 6.5 Hardware-accelerated games (Unity runtime)
+
+A game's **build type**, `games.game_type`, is `webgl` (every game before this, run in a WebView) or `hardware_accelerated` (Unity Addressables content, run by the Unity runtime embedded in the app, for native GPU/CPU). It is independent of `games.type` (`webgl` | `premium`), which is the price tier: a free or a premium game can be either build type. The rules live in `utils/hwBuild.js`.
+
+```
+Unity project per game (copied from play_mist_unity_runtime's starter_template)
+  Assets/Games/<my_game>/…, scenes in the Addressables group "<my_game>"
+  Playmist → Game → Build Upload Zips → <my_game>_android.zip / _ios.zip / _pc.zip
+/sitehandler game page (Build type = Hardware accelerated)
+  game scene address + up to 3 zips → each checked (catalog*.json|bin + .bundle files,
+  root or one folder deep) → R2 games/unity/<slug>/<platform>.zip, not extracted
+  → hw_<platform>_zip_url / hw_<platform>_size_bytes
+API (all-games, latest, popular, daily-pick) with ?platform=android|ios|pc
+  (or X-Playmist-Platform): game_type, game_scene; zipurl/size = that platform's zip
+app: same download/unzip/version check as WebGL → launches the Unity runtime with
+  gamePath + game_scene + session → Bootloader loads the catalog and the scene
+```
+
+**Visibility rule:** a hardware-accelerated game is listed only to clients that name a platform *and* only where that platform has a build. App releases before this feature name no platform, so they never see these games (they would open the zip in a WebView and fail). Removing a platform's build on the admin page takes the game away from that platform. The website never offers Play for these games (`gameCards.playable`, `/play/:slug`).
+
+**Content rules** (enforced by the Unity project, not the server): a game must be built with the same Unity version, packages and URP settings as the runtime the app ships, and add no C# of its own; logic is PlayMaker FSMs, using the Playmist actions compiled into the runtime.
+
 ---
 
 ## 7. Operations (how this stays alive)

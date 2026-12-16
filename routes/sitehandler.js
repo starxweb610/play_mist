@@ -53,6 +53,8 @@ router.post('/games/create',         gamesController.postCreate);
 router.get ('/games/:id',            gamesController.getDetail);
 router.post('/games/:id/update',     gamesController.postUpdate);
 router.post('/games/:id/upload',     upload.single('game_zip'),         gamesController.postUpload);
+router.post('/games/:id/upload-hw',  upload.fields([{ name: 'hw_android', maxCount: 1 }, { name: 'hw_ios', maxCount: 1 }, { name: 'hw_pc', maxCount: 1 }]), gamesController.postUploadHw);
+router.post('/games/:id/hw-build/:platform/delete', gamesController.postDeleteHwBuild);
 router.post('/games/:id/upload-image', uploadImage.single('game_image'), gamesController.postUploadImage);
 router.post('/games/:id/upload-secondary-image', uploadImage.single('secondary_image'), gamesController.postUploadSecondaryImage);
 router.post('/games/:id/upload-promotional-image', uploadImage.single('promotional_image'), gamesController.postUploadPromotionalImage);
