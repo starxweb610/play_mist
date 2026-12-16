@@ -400,7 +400,7 @@ A game's **build type**, `games.game_type`, is `webgl` (every game before this, 
 ```
 Unity project per game (copied from play_mist_unity_runtime's starter_template)
   Assets/Games/<my_game>/…, scenes in the Addressables group "<my_game>"
-  Playmist → Game → Build Upload Zips → <my_game>_android.zip / _ios.zip / _pc.zip
+  Playmist → Game Builder → Builds/Playmist/<my_game>_android.zip / _ios.zip / _pc.zip
 /sitehandler game page (Build type = Hardware accelerated)
   game scene address + up to 3 zips → each checked (catalog*.json|bin + .bundle files,
   root or one folder deep) → R2 games/unity/<slug>/<platform>.zip, not extracted
@@ -412,6 +412,8 @@ app: same download/unzip/version check as WebGL → launches the Unity runtime w
 ```
 
 **Visibility rule:** a hardware-accelerated game is listed only to clients that name a platform *and* only where that platform has a build. App releases before this feature name no platform, so they never see these games (they would open the zip in a WebView and fail). Removing a platform's build on the admin page takes the game away from that platform. The website never offers Play for these games (`gameCards.playable`, `/play/:slug`).
+
+**In the app (Android):** the runtime is Unity's *Export Android Library* output from play_mist_unity_runtime, copied into `android/unity-export/` (gitignored, >1 GB of IL2CPP sources) by `scripts/sync-unity-runtime.sh`, which also patches it to build inside the app. `settings.gradle` includes `:unityLibrary` and `android/unity-host` (UnityGameActivity + PlaymistUnityBridge) only when that folder exists, so a build without it still works, just without these games. UnityGameActivity runs in its own `:unity` process, ended when the game closes, like GameViewerActivity's `:game`. The app asks for `?platform=android` only when `UnityRuntime.isSupported()` (runtime present, API 26+, arm64, GLES 3.1); otherwise it sees no hardware-accelerated games. The Unity runtime makes the Playmist API calls (save/load, XP and track events, credits, purchase, token refresh) itself, from C#.
 
 **Content rules** (enforced by the Unity project, not the server): a game must be built with the same Unity version, packages and URP settings as the runtime the app ships, and add no C# of its own; logic is PlayMaker FSMs, using the Playmist actions compiled into the runtime.
 
