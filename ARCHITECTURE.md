@@ -127,6 +127,7 @@ Classic email+password with bcrypt, stored server-side in express-session — pe
 | Comms | notifications, push tokens, `tickets`, `ticket_replies`, `feedbacks`, `newsletter_signups` | |
 | Game Builder | `builder_template_categories`, `builder_templates`, `developer_builder_workspaces` | admin template catalogue (ZIPs in R2) + one extracted workspace per project on local disk (§5.7) |
 | Analytics | `analytics_app` (app opens), `analytics_games` (game plays) | play counts and DAU derive from these |
+| Player social | `user_follows`, `user_follow_notifications`, `user_game_activity` | follows between players (no approval step); one row per (player, game) with `last_played_at` / `play_count`, feeding Recent Players and play history (§5.9). Separate from `developer_follows` (§5.6) |
 
 ---
 
@@ -202,6 +203,19 @@ The developer portal doubles as a small social network for indie developers. Eve
 - **External Portfolio** (`developer_portfolio_items`, `utils/portfolio.js`, `controllers/developer/portfolioController.js`, portal page `/developer/portfolio`, public page `/@:handle/portfolio/:id`): games shipped *outside* Play Mist. Image required (WebP, R2 `developers/portfolio/<devId>/<random>-<hash>.webp`), name, description ≥200 chars, optional trailer and store links; max 24 per developer, drag to reorder. The trailer field accepts a YouTube/Vimeo URL **or pasted embed code**, but only the provider + validated id are stored and the player URL (`youtube-nocookie.com` / `player.vimeo.com`) is generated server-side — pasted markup is never rendered. Store links must be https on that store's own domain (play.google.com, apps.apple.com, store.steampowered.com, *.itch.io, drive.google.com).
 - **Cover image**: `developers.header_url` via `POST /developer/profile/header` → `toWebp(…, 'header')` → R2 `developers/headers/`. Profile also has `headline` and `website_url` (http(s) only).
 - **Hardening that shipped with this**: `SameSite=Lax` session cookie; `blockCrossSite` rejects `Sec-Fetch-Site: cross-site` mutations on `/developer`; unauthenticated `fetch` calls get `401 { sessionExpired }` + `X-Session-Expired` instead of a 302 to the login page (that redirect, after a restart wiped the in-memory sessions, caused the storyboard "Cannot read properties of undefined (reading 'cover_url')" crash), and the portal shows a "log in in a new tab" banner rather than discarding unsaved work; `app.set('trust proxy', 'loopback')` so rate limits key on the real client IP behind nginx.
+
+### 5.9 Player social (follows, recent players, "now playing" pushes)
+
+Players of the mobile app can see who else plays a game, open each other's profiles, follow without approval, and get a push when someone they follow starts a game. Code: `controllers/api/socialApi.js`; tables created at startup by `utils/socialSchema.js` (and in `config/schema.sql`).
+
+- **Plays**: `POST /api/v1/games/:id/played` (JWT) is sent by the app once a session has started. It upserts `user_game_activity` (`last_played_at = NOW()`, `play_count + 1`). It is separate from `/api/analytics/game-play`, which takes `user_id` from the body without auth and dedupes to one row a day, so it can't be trusted to send pushes in someone's name. On first creation the table is backfilled from `analytics_games`.
+- **Which plays count**: only catalogue games (`is_active = 1 AND release_stage = 'live' AND is_sandbox = 0`). Demos and Test Lab builds are accepted and ignored. Test Lab accounts (`is_test_account`) and deactivated users never appear in lists, counts or profiles, and never trigger pushes.
+- **Push**: after responding, `/played` sends `fcm.sendToUsers(followerIds, …)`: title `🎮 <name> is playing <game>`, body `Hey, <name> is now playing <game>. Click to join the game!`, the game's `secondary_thumbnail` (else `thumbnail_url`) as the image, data `{ type: 'friend_playing', game_id, user_id }`. The app opens that game's detail page on tap. A relaunch of the same game within 30 minutes (`NOTIFY_COOLDOWN_MINUTES`) does not notify again. These pushes are not written to `notifications`, which is the shared broadcast feed every player sees.
+- **Reads**: `GET /games/:id/recent-players` (last 20 by `last_played_at`), `GET /users/:id/profile` (name, avatar, level, follower/following counts, `isFollowing`, last 30 games played), `GET /users/:id/followers|following` (up to 200). `/user/profile` also returns `followersCount` / `followingCount`.
+- **Follows**: `POST` / `DELETE /users/:id/follow`, idempotent; self-follow is 400. Rows cascade away with either user on account deletion.
+- **New-follower push**: when a follow creates a new row, the followed player gets `👋 New follower` / `<name> has started following you!` with the follower's avatar as the image (none → text only), data `{ type: 'new_follower', user_id }`. The app opens that profile on tap. `user_follow_notifications` remembers the last announcement per (follower, followed) pair, so unfollow-and-refollow within 24 h (`FOLLOW_NOTIFY_COOLDOWN_HOURS`) stays silent. Test Lab and deactivated followers never trigger it. The cooldown check is a read then an upsert, because mysql2's FOUND_ROWS flag makes a conditional upsert report 1 affected row whether or not it changed anything.
+- **Public identity**: `display_name` when set, else `username`, the same rule as the leaderboard.
+- Tests: `test/social.test.js` (push wording and image, cooldown, demo/test-account filtering; DB and FCM stubbed).
 
 ### 5.7 Game Builder — developing a game in the browser
 

@@ -86,6 +86,13 @@ pool.getConnection()
         `);
       }
 
+      // Player social features: follows, recent players, play history
+      try {
+        await require('../utils/socialSchema').ensureSocialTables(conn);
+      } catch (socialErr) {
+        console.warn('⚠️  Database Migrator: social tables failed:', socialErr.message);
+      }
+
     } catch (migErr) {
       console.warn('⚠️  Database auto-migration failed:', migErr.message);
     }

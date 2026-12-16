@@ -45,9 +45,6 @@ function normalizeImageUrl(url) {
 // Send to all stored device tokens (multicast, max 500 per batch)
 // Returns the number of tokens targeted.
 exports.sendBroadcast = async ({ title, body, imageUrl, data = {} }) => {
-  const m = getMessaging();
-  imageUrl = normalizeImageUrl(imageUrl);
-
   // Always fetch the real token count from DB
   let tokenRows = [];
   try {
@@ -62,6 +59,37 @@ exports.sendBroadcast = async ({ title, body, imageUrl, data = {} }) => {
     console.warn('FCM: no registered tokens to send to');
     return 0;
   }
+
+  return deliver(tokenRows, { title, body, imageUrl, data });
+};
+
+// Send to every device of the given users only (e.g. a player's followers).
+// Returns the number of tokens targeted; 0 when none of them can get pushes.
+exports.sendToUsers = async (userIds, { title, body, imageUrl, data = {} }) => {
+  const ids = [...new Set((userIds || []).map(Number).filter(Boolean))];
+  if (!ids.length) return 0;
+
+  let tokenRows = [];
+  try {
+    const [rows] = await db.query(
+      `SELECT DISTINCT fcm_token, platform FROM push_tokens
+       WHERE user_id IN (${ids.map(() => '?').join(',')})`,
+      ids
+    );
+    tokenRows = rows;
+  } catch (dbErr) {
+    console.error('FCM: failed to fetch user tokens from DB:', dbErr.message);
+    return 0;
+  }
+  if (!tokenRows.length) return 0;
+
+  return deliver(tokenRows, { title, body, imageUrl, data });
+};
+
+// Shared by the broadcast and the targeted send. Returns tokenRows.length.
+async function deliver(tokenRows, { title, body, imageUrl, data = {} }) {
+  const m = getMessaging();
+  imageUrl = normalizeImageUrl(imageUrl);
 
   if (!m) {
     console.warn('FCM not configured — notification saved to DB but not delivered');
@@ -148,7 +176,8 @@ exports.sendBroadcast = async ({ title, body, imageUrl, data = {} }) => {
 
   console.log(`FCM: sent ${sent}/${tokenRows.length} successfully`);
   return tokenRows.length;
-};
+}
+
 
 // Push to all users when a game goes live (inactive → active).
 // Uses the secondary thumbnail as the notification image (falls back to primary).

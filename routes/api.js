@@ -29,6 +29,7 @@ const gameShopApi       = require('../controllers/api/gameShopApi');
 const multiplayerApi    = require('../controllers/api/multiplayerApi');
 const demoFeedbackApi   = require('../controllers/api/demoFeedbackApi');
 const appConfigApi      = require('../controllers/api/appConfigApi');
+const socialApi         = require('../controllers/api/socialApi');
 const { verifyJwt }     = require('../middleware/auth');
 // Records what a Test Lab game's SDK calls did (§5.8). A no-op Set lookup for
 // every real player — only sandbox games and test players are ever logged.
@@ -114,6 +115,17 @@ v1Router.post('/daily-challenge/claim', verifyJwt, challengeApi.claimChallenge);
 // AdMob rewarded-ad server-side verification (SSV) callback — called by
 // Google's ad servers directly, authenticated via signature, not JWT.
 v1Router.get('/ads/ssv-callback', adsApi.ssvCallback);
+
+// Player social: plays, recent players, public profiles, follows
+// (controllers/api/socialApi.js). /played is the authenticated launch signal
+// that notifies followers; /api/analytics/game-play stays as anonymous analytics.
+v1Router.post  ('/games/:gameId/played',         verifyJwt, socialApi.recordPlay);
+v1Router.get   ('/games/:gameId/recent-players', verifyJwt, socialApi.getRecentPlayers);
+v1Router.get   ('/users/:userId/profile',        verifyJwt, socialApi.getPublicProfile);
+v1Router.post  ('/users/:userId/follow',         verifyJwt, socialApi.follow);
+v1Router.delete('/users/:userId/follow',         verifyJwt, socialApi.unfollow);
+v1Router.get   ('/users/:userId/followers',      verifyJwt, socialApi.getFollowers);
+v1Router.get   ('/users/:userId/following',      verifyJwt, socialApi.getFollowing);
 
 // Push notifications
 v1Router.post('/push-token',                verifyJwt, notificationsApi.registerToken);
