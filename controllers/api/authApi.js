@@ -5,6 +5,7 @@ const { verifyServerAuthCode, GpgsError } = require('../../utils/gpgs');
 const { grantAchievement } = require('../../utils/achievements');
 const { isTodaysDailyPick, handleDailyPickPlay } = require('./dailyPickApi');
 const { toLocalDateStr } = require('../../utils/dates');
+const { countFollows } = require('./socialApi');
 
 const accessSecret = process.env.JWT_SECRET || 'playmist_jwt_access_secret_123';
 const refreshSecret = process.env.JWT_REFRESH_SECRET || 'playmist_jwt_refresh_secret_123';
@@ -357,6 +358,12 @@ exports.getProfile = async (req, res) => {
     }
 
     const u = rows[0];
+    // Follow counts are additive: a failure here must not break the profile
+    // (it carries the Energy balance), so fall back to leaving them out.
+    const follows = await countFollows(userId).catch((err) => {
+      console.warn('getProfile follow counts failed:', err.message);
+      return {};
+    });
     const today    = toLocalDateStr();
     const lastDate = u.last_streak_date ? toLocalDateStr(u.last_streak_date) : null;
 
@@ -376,6 +383,7 @@ exports.getProfile = async (req, res) => {
       currentStreak: u.current_streak  ?? 0,
       longestStreak: u.longest_streak  ?? 0,
       claimedToday:  lastDate === today,
+      ...follows,
     });
   } catch (err) {
     console.error('getProfile error:', err);

@@ -308,3 +308,36 @@ CREATE TABLE IF NOT EXISTS site_content (
 );
 INSERT IGNORE INTO site_content (key_name, content) VALUES
 ('submission_guidelines', '<h2>Submission Guidelines</h2><p>Welcome to the PlayMist Developer Portal. Please read the guidelines below before submitting your game.</p>');
+
+-- ─── Player social: follows + per-game activity (see utils/socialSchema.js) ──
+CREATE TABLE IF NOT EXISTS user_follows (
+  follower_id  INT NOT NULL,
+  following_id INT NOT NULL,
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (follower_id, following_id),
+  KEY idx_user_follows_following (following_id, created_at),
+  FOREIGN KEY (follower_id)  REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (following_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_follow_notifications (
+  follower_id  INT NOT NULL,
+  following_id INT NOT NULL,
+  notified_at  DATETIME NOT NULL,
+  PRIMARY KEY (follower_id, following_id),
+  FOREIGN KEY (follower_id)  REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (following_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_game_activity (
+  user_id         INT NOT NULL,
+  game_id         INT NOT NULL,
+  first_played_at DATETIME NOT NULL,
+  last_played_at  DATETIME NOT NULL,
+  play_count      INT NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, game_id),
+  KEY idx_activity_game_recent (game_id, last_played_at),
+  KEY idx_activity_user_recent (user_id, last_played_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+);
