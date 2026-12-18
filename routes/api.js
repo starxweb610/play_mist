@@ -49,6 +49,8 @@ v1Router.post('/auth/register', authApi.register);
 v1Router.post('/auth/refresh', authApi.refresh);
 v1Router.post('/auth/gpgs', authApi.gpgsAuth);
 v1Router.post('/auth/gpgs/avatar', verifyJwt, authApi.gpgsSyncAvatar);
+v1Router.post('/auth/gamecenter', authApi.gamecenterAuth);
+v1Router.post('/auth/gamecenter/link', verifyJwt, authApi.gamecenterLink);
 
 // Image/file proxy to bypass Nginx regex interception
 v1Router.get('/image-proxy', gamesApi.imageProxy);
