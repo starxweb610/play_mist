@@ -1,5 +1,6 @@
 const path = require('path');
 const db   = require('../config/database');
+const { PREF_COLUMNS } = require('./notificationPrefs');
 
 let _messaging = null;
 
@@ -44,11 +45,20 @@ function normalizeImageUrl(url) {
 
 // Send to all stored device tokens (multicast, max 500 per batch)
 // Returns the number of tokens targeted.
-exports.sendBroadcast = async ({ title, body, imageUrl, data = {} }) => {
+// `optOutColumn` (a users column from utils/notificationPrefs.js) leaves out
+// devices whose player turned that type off; devices with no player get it.
+exports.sendBroadcast = async ({ title, body, imageUrl, data = {}, optOutColumn = null }) => {
+  if (optOutColumn && !Object.values(PREF_COLUMNS).includes(optOutColumn)) {
+    throw new Error(`Unknown notification preference: ${optOutColumn}`);
+  }
   // Always fetch the real token count from DB
   let tokenRows = [];
   try {
-    const [rows] = await db.query('SELECT DISTINCT fcm_token, platform FROM push_tokens');
+    const [rows] = await db.query(optOutColumn
+      ? `SELECT DISTINCT pt.fcm_token, pt.platform FROM push_tokens pt
+         LEFT JOIN users u ON u.id = pt.user_id
+         WHERE u.id IS NULL OR u.${optOutColumn} = 1`
+      : 'SELECT DISTINCT fcm_token, platform FROM push_tokens');
     tokenRows = rows;
   } catch (dbErr) {
     console.error('FCM: failed to fetch tokens from DB:', dbErr.message);
@@ -213,7 +223,11 @@ exports.sendGameLiveNotification = async (gameId, sentBy = null) => {
 
 // Save a notification record to DB and fire the broadcast
 exports.sendAndSaveNotification = async ({ type, title, body, imageUrl, gameId, sentBy, data = {} }) => {
-  const totalRecipients = await exports.sendBroadcast({ title, body, imageUrl, data });
+  const totalRecipients = await exports.sendBroadcast({
+    title, body, imageUrl, data,
+    // Players can turn new-game pushes off; admin announcements always go.
+    optOutColumn: type === 'new_game' ? PREF_COLUMNS.newGame : null,
+  });
 
   try {
     const [result] = await db.query(

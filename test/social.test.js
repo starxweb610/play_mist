@@ -34,6 +34,7 @@ const fakeDb = {
       return [state.followers.map((id) => ({ follower_id: id }))];
     }
     if (/AS name, u.avatar FROM users u\s+WHERE u.id = \?/.test(sql)) return [[state.follower].filter(Boolean)];
+    if (/SELECT notify_new_follower FROM users WHERE id = \?/.test(sql)) return [[{ notify_new_follower: state.targetNewFollowerPref }]];
     if (/SELECT 1 AS hit FROM user_follow_notifications/.test(sql)) return [state.recentlyNotified ? [{ hit: 1 }] : []];
     if (/INSERT INTO user_follow_notifications/.test(sql)) return [{ affectedRows: 1 }];
     if (/SELECT u.id, .* AS name, u.avatar, u.level, u.created_at/s.test(sql)) return [[{ id: params[0], name: 'X' }]];
@@ -57,7 +58,7 @@ const PLAYER = { id: 42, name: 'NovaFox', is_test_account: 0 };
 function reset(overrides = {}) {
   Object.assign(state, {
     game: GAME, player: PLAYER, prevMinutesAgo: null, followers: [5, 6],
-    follower: null, recentlyNotified: false, followInsertAffected: 1,
+    follower: null, recentlyNotified: false, followInsertAffected: 1, targetNewFollowerPref: 1,
     queries: [], pushes: [],
   }, overrides);
 }
@@ -160,6 +161,20 @@ test('first follow of a pair pushes to the followed player only', async () => {
   assert.equal(state.pushes.length, 1);
   assert.deepEqual(state.pushes[0].ids, [9]);
   assert.ok(state.queries.some((q) => /INSERT INTO user_follow_notifications/.test(q.sql)));
+});
+
+test('followed player turned new-follower pushes off: no push, no stamp', async () => {
+  reset({ follower: FOLLOWER, targetNewFollowerPref: 0 });
+  assert.equal(await social.notifyNewFollower(42, 9), false);
+  assert.equal(state.pushes.length, 0);
+  assert.ok(!state.queries.some((q) => /INSERT INTO user_follow_notifications/.test(q.sql)));
+});
+
+test('only followers who want "now playing" pushes are asked for', async () => {
+  reset();
+  await callRecordPlay();
+  const q = state.queries.find((x) => /SELECT f.follower_id FROM user_follows/.test(x.sql));
+  assert.match(q.sql, /u\.notify_following_playing = 1/);
 });
 
 test('refollow inside the 24 h cooldown: no push', async () => {

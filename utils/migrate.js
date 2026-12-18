@@ -709,6 +709,12 @@ exports.runMigrations = async () => {
       } catch (e) { console.warn('  ⚠️  gamecenter unique index skipped:', e.message); }
     }
 
+    // ── users: push notification switches (utils/notificationPrefs.js), on
+    // by default so existing players keep getting everything. ────────────────
+    await migrateColumn('users', 'notify_following_playing', 'TINYINT(1) NOT NULL DEFAULT 1');
+    await migrateColumn('users', 'notify_new_follower',      'TINYINT(1) NOT NULL DEFAULT 1');
+    await migrateColumn('users', 'notify_new_game',          'TINYINT(1) NOT NULL DEFAULT 1');
+
     // ── game_ratings: one star rating (1–5) per user per game. The app prompts
     // after repeat launches; games.rating is now computed as AVG() over these. ──
     await db.query(`

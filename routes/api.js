@@ -98,6 +98,7 @@ v1Router.delete('/user/account',    verifyJwt, authApi.deleteAccount);
 
 // Profile settings: display name/bio, custom avatar, voluntary email linking
 v1Router.post('/user/profile/update',   verifyJwt, profileApi.updateProfile);
+v1Router.post('/user/notification-preferences', verifyJwt, profileApi.updateNotificationPrefs);
 v1Router.post('/user/avatar',           verifyJwt, avatarUploadGuard, profileApi.uploadAvatar);
 v1Router.post('/user/email/send-otp',   verifyJwt, profileApi.sendEmailOtp);
 v1Router.post('/user/email/verify-otp', verifyJwt, profileApi.verifyEmailOtp);

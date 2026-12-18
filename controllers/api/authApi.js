@@ -7,6 +7,7 @@ const { grantAchievement } = require('../../utils/achievements');
 const { isTodaysDailyPick, handleDailyPickPlay } = require('./dailyPickApi');
 const { toLocalDateStr } = require('../../utils/dates');
 const { countFollows } = require('./socialApi');
+const { SELECT_PREFS, prefsFromRow } = require('../../utils/notificationPrefs');
 
 const accessSecret = process.env.JWT_SECRET || 'playmist_jwt_access_secret_123';
 const refreshSecret = process.env.JWT_REFRESH_SECRET || 'playmist_jwt_refresh_secret_123';
@@ -447,7 +448,7 @@ exports.getProfile = async (req, res) => {
     const [rows] = await db.query(
       `SELECT id, username, display_name, bio, email, email_verified,
               credits, xp, level, avatar,
-              current_streak, longest_streak, last_streak_date
+              current_streak, longest_streak, last_streak_date, ${SELECT_PREFS}
        FROM users WHERE id = ?`,
       [userId]
     );
@@ -482,6 +483,7 @@ exports.getProfile = async (req, res) => {
       currentStreak: u.current_streak  ?? 0,
       longestStreak: u.longest_streak  ?? 0,
       claimedToday:  lastDate === today,
+      notificationPrefs: prefsFromRow(u),
       ...follows,
     });
   } catch (err) {

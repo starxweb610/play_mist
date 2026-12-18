@@ -18,6 +18,7 @@ const { toWebp, IMMUTABLE_CACHE } = require('../../utils/images');
 const { grantAchievement } = require('../../utils/achievements');
 const { sendMail } = require('../../utils/mailer');
 const templates = require('../../utils/emailTemplates');
+const { SELECT_PREFS, prefsFromRow, updatesFromBody } = require('../../utils/notificationPrefs');
 const { validateDisplayName } = require('../../utils/displayName');
 
 const OTP_TTL_MINUTES = 10;
@@ -31,6 +32,28 @@ const isValidEmail = (e) =>
 /**
  * POST /api/v1/user/profile/update  { displayName?, bio? }
  */
+// POST /api/v1/user/notification-preferences — turn push notification types
+// on or off. Body: any of { followingPlaying, newFollower, newGame } as
+// booleans; returns all three.
+exports.updateNotificationPrefs = async (req, res) => {
+  try {
+    const update = updatesFromBody(req.body);
+    if (!update) {
+      return res.status(400).json({ error: 'Send at least one of followingPlaying, newFollower, newGame as true or false' });
+    }
+    await db.query(
+      `UPDATE users SET ${update.columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`,
+      [...update.values, req.user.id]
+    );
+    const [rows] = await db.query(`SELECT ${SELECT_PREFS} FROM users WHERE id = ?`, [req.user.id]);
+    if (!rows.length) return res.status(404).json({ error: 'User not found' });
+    return res.json({ success: true, notificationPrefs: prefsFromRow(rows[0]) });
+  } catch (err) {
+    console.error('updateNotificationPrefs error:', err);
+    return res.status(500).json({ error: 'Could not save notification settings' });
+  }
+};
+
 exports.updateProfile = async (req, res) => {
   try {
     const userId = req.user.id;
