@@ -125,7 +125,7 @@ async function notifyFollowers(player, game) {
   const [rows] = await db.query(
     `SELECT f.follower_id FROM user_follows f
      JOIN users u ON u.id = f.follower_id
-     WHERE f.following_id = ? AND ${VISIBLE_USER}`,
+     WHERE f.following_id = ? AND ${VISIBLE_USER} AND u.notify_following_playing = 1`,
     [player.id]
   );
   if (!rows.length) return 0;
@@ -289,6 +289,11 @@ async function notifyNewFollower(followerId, followingId) {
     [followerId]
   );
   if (!follower) return false;
+
+  // The followed player turned these off. Not stamped, so turning them back
+  // on doesn't mute a follow that happened meanwhile for the cooldown.
+  const [[target]] = await db.query('SELECT notify_new_follower FROM users WHERE id = ?', [followingId]);
+  if (!target || target.notify_new_follower === 0) return false;
 
   // Read, then stamp. (A single conditional upsert can't tell "left alone"
   // from "inserted": mysql2 connects with FOUND_ROWS, so both report
