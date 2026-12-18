@@ -2,6 +2,7 @@ const db = require('../../config/database');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { verifyServerAuthCode, GpgsError } = require('../../utils/gpgs');
+const { verifyIdentity: verifyGameCenterIdentity, GameCenterError } = require('../../utils/gamecenter');
 const { grantAchievement } = require('../../utils/achievements');
 const { isTodaysDailyPick, handleDailyPickPlay } = require('./dailyPickApi');
 const { toLocalDateStr } = require('../../utils/dates');
@@ -233,6 +234,109 @@ exports.gpgsAuth = async (req, res) => {
     });
   } catch (err) {
     console.error('gpgsAuth error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// Maps a Game Center verification failure to an HTTP status: 502 when Apple
+// could not be reached (worth a retry), 401 when the proof itself is bad.
+function gameCenterFailure(res, err) {
+  if (!(err instanceof GameCenterError)) throw err;
+  const status = err.reason === 'network' ? 502 : 401;
+  return res.status(status).json({ error: err.message, reason: err.reason });
+}
+
+// POST /api/v1/auth/gamecenter — durable identity via Apple Game Center, the iOS
+// counterpart of /auth/gpgs. The client sends the identity-verification
+// signature from GKLocalPlayer; we verify it against Apple's certificate, then
+// recover the account bound to that teamPlayerID or create one. Same response
+// shape as /auth/gpgs.
+exports.gamecenterAuth = async (req, res) => {
+  try {
+    let playerId;
+    try {
+      ({ playerId } = await verifyGameCenterIdentity(req.body));
+    } catch (err) {
+      return gameCenterFailure(res, err);
+    }
+
+    const [existing] = await db.query(
+      'SELECT id, username FROM users WHERE gamecenter_player_id = ?',
+      [playerId]
+    );
+
+    let userId, username;
+    if (existing.length) {
+      userId = existing[0].id;
+      username = existing[0].username;
+    } else {
+      // The display name is not signed by Apple; it only seeds the handle.
+      const displayName = typeof req.body.displayName === 'string' ? req.body.displayName : '';
+      username = await resolveUniqueUsername(displayName, playerId.replace(/\W/g, ''));
+      const email = `gc_${crypto.createHash('sha256').update(playerId).digest('hex').slice(0, 24)}@playmist.local`;
+      const [result] = await db.query(
+        'INSERT INTO users (username, email, gamecenter_player_id) VALUES (?, ?, ?)',
+        [username, email, playerId]
+      );
+      userId = result.insertId;
+    }
+
+    const [urows] = await db.query('SELECT credits, avatar FROM users WHERE id = ?', [userId]);
+    const credits = urows.length ? urows[0].credits : 1000;
+    const avatar  = urows.length ? urows[0].avatar : null;
+
+    const accessToken  = jwt.sign({ id: userId, username }, accessSecret,  { expiresIn: '1h' });
+    const refreshToken = jwt.sign({ id: userId, username }, refreshSecret, { expiresIn: '7d' });
+
+    return res.json({
+      success: true,
+      recovered: existing.length > 0,
+      user: { id: userId, username, credits, avatar },
+      accessToken,
+      refreshToken,
+    });
+  } catch (err) {
+    console.error('gamecenterAuth error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// POST /api/v1/auth/gamecenter/link — binds the signed-in account to the
+// verified Game Center player, so an account made before Game Center sign-in
+// (or on a device without it) is recoverable too. Never moves a player that is
+// already bound to a different account: that returns 409 and changes nothing.
+exports.gamecenterLink = async (req, res) => {
+  try {
+    let playerId;
+    try {
+      ({ playerId } = await verifyGameCenterIdentity(req.body));
+    } catch (err) {
+      return gameCenterFailure(res, err);
+    }
+
+    const userId = req.user.id;
+    const [owner] = await db.query('SELECT id FROM users WHERE gamecenter_player_id = ?', [playerId]);
+    if (owner.length && owner[0].id !== userId) {
+      return res.status(409).json({ error: 'This Game Center player belongs to another account', linked: false });
+    }
+    if (!owner.length) {
+      const [result] = await db.query(
+        'UPDATE users SET gamecenter_player_id = ? WHERE id = ? AND gamecenter_player_id IS NULL',
+        [playerId, userId]
+      );
+      if (!result.affectedRows) {
+        // The account exists but is bound to a different Game Center player.
+        const [me] = await db.query('SELECT id FROM users WHERE id = ?', [userId]);
+        if (!me.length) return res.status(404).json({ error: 'Account not found', linked: false });
+        return res.status(409).json({ error: 'This account is linked to another Game Center player', linked: false });
+      }
+    }
+    return res.json({ success: true, linked: true });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'This Game Center player belongs to another account', linked: false });
+    }
+    console.error('gamecenterLink error:', err);
     return res.status(500).json({ error: err.message });
   }
 };

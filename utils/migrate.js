@@ -695,6 +695,20 @@ exports.runMigrations = async () => {
       } catch (e) { console.warn('  ⚠️  gpgs unique index skipped:', e.message); }
     }
 
+    // ── users: Apple Game Center durable identity anchor (iOS counterpart of
+    // gpgs_player_id). Holds the teamPlayerID, stable across reinstalls. ──────
+    await migrateColumn('users', 'gamecenter_player_id', 'VARCHAR(255) DEFAULT NULL AFTER gpgs_player_id');
+    const [gcIdx] = await db.query(
+      `SELECT COUNT(*) AS c FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+         AND INDEX_NAME = 'uniq_gamecenter_player_id'`
+    );
+    if (gcIdx[0].c === 0) {
+      try {
+        await db.query('ALTER TABLE users ADD UNIQUE INDEX uniq_gamecenter_player_id (gamecenter_player_id)');
+      } catch (e) { console.warn('  ⚠️  gamecenter unique index skipped:', e.message); }
+    }
+
     // ── game_ratings: one star rating (1–5) per user per game. The app prompts
     // after repeat launches; games.rating is now computed as AVG() over these. ──
     await db.query(`
