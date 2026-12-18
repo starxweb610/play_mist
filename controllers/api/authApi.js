@@ -11,6 +11,18 @@ const { countFollows } = require('./socialApi');
 const accessSecret = process.env.JWT_SECRET || 'playmist_jwt_access_secret_123';
 const refreshSecret = process.env.JWT_REFRESH_SECRET || 'playmist_jwt_refresh_secret_123';
 
+// Players have no password, so the refresh token is their account on a device
+// that can't recover it another way (iOS without Game Center, Android without
+// Play Games). Each /auth/refresh hands out a new one, so the 90 days run from
+// the player's last visit, not from sign-up.
+const ACCESS_TOKEN_TTL  = '1h';
+const REFRESH_TOKEN_TTL = '90d';
+
+const issueTokens = (id, username) => ({
+  accessToken:  jwt.sign({ id, username }, accessSecret,  { expiresIn: ACCESS_TOKEN_TTL }),
+  refreshToken: jwt.sign({ id, username }, refreshSecret, { expiresIn: REFRESH_TOKEN_TTL }),
+});
+
 // A user-uploaded profile picture (stored in our R2 bucket under avatars/)
 // always wins over the Play Games portrait — PGS syncs must never clobber it.
 const isCustomAvatar = (url) => {
@@ -65,18 +77,7 @@ exports.register = async (req, res) => {
 
     const userId = result.insertId;
 
-    // Generate tokens
-    const accessToken = jwt.sign(
-      { id: userId, username },
-      accessSecret,
-      { expiresIn: '1h' }
-    );
-
-    const refreshToken = jwt.sign(
-      { id: userId, username },
-      refreshSecret,
-      { expiresIn: '7d' }
-    );
+    const { accessToken, refreshToken } = issueTokens(userId, username);
 
     return res.json({
       success: true,
@@ -115,13 +116,9 @@ exports.refresh = async (req, res) => {
         return res.status(500).json({ error: 'Could not refresh session' });
       }
 
-      const accessToken = jwt.sign(
-        { id: decoded.id, username: decoded.username },
-        accessSecret,
-        { expiresIn: '1h' }
-      );
-
-      return res.json({ accessToken });
+      // A new refresh token too (older apps ignore it), so an active
+      // player's session never runs out.
+      return res.json(issueTokens(decoded.id, decoded.username));
     });
   } catch (err) {
     console.error('refresh token error:', err);
@@ -222,8 +219,7 @@ exports.gpgsAuth = async (req, res) => {
     const credits = urows.length ? urows[0].credits : 1000;
     const avatar  = urows.length ? urows[0].avatar : null;
 
-    const accessToken  = jwt.sign({ id: userId, username }, accessSecret,  { expiresIn: '1h' });
-    const refreshToken = jwt.sign({ id: userId, username }, refreshSecret, { expiresIn: '7d' });
+    const { accessToken, refreshToken } = issueTokens(userId, username);
 
     return res.json({
       success: true,
@@ -285,8 +281,7 @@ exports.gamecenterAuth = async (req, res) => {
     const credits = urows.length ? urows[0].credits : 1000;
     const avatar  = urows.length ? urows[0].avatar : null;
 
-    const accessToken  = jwt.sign({ id: userId, username }, accessSecret,  { expiresIn: '1h' });
-    const refreshToken = jwt.sign({ id: userId, username }, refreshSecret, { expiresIn: '7d' });
+    const { accessToken, refreshToken } = issueTokens(userId, username);
 
     return res.json({
       success: true,
