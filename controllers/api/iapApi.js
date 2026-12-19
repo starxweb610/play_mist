@@ -1,17 +1,17 @@
 /**
  * controllers/api/iapApi.js
- * Google Play in-app purchases: Energy packs and Remove Ads.
+ * Google Play in-app purchases: Energy packs.
  *
- *   GET  /api/v1/iap/products  the catalogue (product IDs + Energy amounts)
+ *   GET  /api/v1/iap/products  the catalogue (product IDs, Energy, ad-free days)
  *   POST /api/v1/iap/verify    { productId, purchaseToken } after a Play purchase
  *
  * verify asks Google whether the token is a paid purchase of that product,
  * then — in one DB transaction — records it in iap_purchases (unique per
  * token, so a token can never be credited twice) and grants it. Only after the
- * grant is committed do we consume / acknowledge it with Google; if that step
- * fails, the app's next verify call for the same token retries it, and Play
- * refunds anything left unacknowledged for 3 days, so a purchase is never kept
- * without being granted.
+ * grant is committed do we consume it with Google; if that step fails, the
+ * app's next verify call for the same token retries it, and Play refunds
+ * anything left unacknowledged for 3 days, so a purchase is never kept without
+ * being granted. Refunds are taken back by utils/iapRefunds.js.
  */
 const crypto = require('crypto');
 const db = require('../../config/database');
@@ -22,23 +22,30 @@ const MAX_TOKEN_LENGTH = 1000;
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
+// adFree: ad-free time from a pack is still running (compared in SQL so the
+// database's clock and time zone decide, not ours).
 const readUserState = async (userId) => {
-  const [rows] = await db.query('SELECT credits, remove_ads FROM users WHERE id = ?', [userId]);
+  const [rows] = await db.query(
+    `SELECT credits, ads_free_until,
+            (ads_free_until IS NOT NULL AND ads_free_until > NOW()) AS ads_free_active
+     FROM users WHERE id = ?`,
+    [userId]
+  );
   const u = rows[0] || {};
-  return { credits: u.credits ?? null, removeAds: !!u.remove_ads };
+  return {
+    credits: u.credits ?? null,
+    adsFreeUntil: u.ads_free_active ? u.ads_free_until : null,
+    adFree: !!u.ads_free_active,
+  };
 };
 
-// Consume (Energy) or acknowledge (Remove Ads) with Google, then mark the row
-// finished. Failure is logged, not thrown: the grant already happened, and a
-// later verify call for the same token will try again.
-const finishWithGoogle = async (product, productId, purchaseToken, tokenHash, googlePurchase) => {
+// Consume with Google, then mark the row finished. Failure is logged, not
+// thrown: the grant already happened, and a later verify call for the same
+// token will try again.
+const finishWithGoogle = async (productId, purchaseToken, tokenHash, googlePurchase) => {
   try {
-    if (product.kind === 'energy') {
-      if (googlePurchase?.consumptionState !== play.CONSUMPTION_STATE.CONSUMED) {
-        await play.consumeProductPurchase(productId, purchaseToken);
-      }
-    } else if (googlePurchase?.acknowledgementState !== 1) {
-      await play.acknowledgeProductPurchase(productId, purchaseToken);
+    if (googlePurchase?.consumptionState !== play.CONSUMPTION_STATE.CONSUMED) {
+      await play.consumeProductPurchase(productId, purchaseToken);
     }
     await db.query('UPDATE iap_purchases SET finished_at = NOW() WHERE token_hash = ?', [tokenHash]);
     return true;
@@ -88,25 +95,12 @@ exports.verifyPurchase = async (req, res) => {
     if (existing.length) {
       const row = existing[0];
       if (row.product_id !== productId) return res.status(400).json({ error: 'product_mismatch' });
-
       if (Number(row.user_id) !== Number(userId)) {
-        // Remove Ads belongs to the Google account, not to one of our accounts:
-        // a player who reinstalled and got a new account restores it here.
-        // Energy is never moved between accounts.
-        if (product.kind !== 'remove_ads') {
-          return res.status(409).json({ error: 'owned_by_other_account' });
-        }
-        const g = await play.getProductPurchase(productId, purchaseToken);
-        if (g.purchaseState !== play.PURCHASE_STATE.PURCHASED) {
-          return res.status(400).json({ error: 'not_purchased' });
-        }
-        await db.query('UPDATE users SET remove_ads = 1 WHERE id = ?', [userId]);
-        return res.json({ status: 'restored', productId, energyAdded: 0, ...(await readUserState(userId)) });
+        return res.status(409).json({ error: 'owned_by_other_account' });
       }
-
       if (!row.finished_at) {
         const g = await play.getProductPurchase(productId, purchaseToken).catch(() => null);
-        if (g) await finishWithGoogle(product, productId, purchaseToken, tokenHash, g);
+        if (g) await finishWithGoogle(productId, purchaseToken, tokenHash, g);
       }
       return res.json({ status: 'already_credited', productId, energyAdded: 0, ...(await readUserState(userId)) });
     }
@@ -129,13 +123,14 @@ exports.verifyPurchase = async (req, res) => {
     }
     // Consumed but unknown to us: it was finished somewhere other than this
     // backend, so there is nothing safe to grant.
-    if (product.kind === 'energy' && g.consumptionState === play.CONSUMPTION_STATE.CONSUMED) {
+    if (g.consumptionState === play.CONSUMPTION_STATE.CONSUMED) {
       return res.status(409).json({ error: 'already_consumed' });
     }
 
     // 3. Record and grant together.
     const quantity = Math.max(1, parseInt(g.quantity, 10) || 1);
-    const energy = product.kind === 'energy' ? product.energy * quantity : 0;
+    const energy = product.energy * quantity;
+    const adFreeDays = (product.adFreeDays || 0) * quantity;
     const purchaseTime = g.purchaseTimeMillis ? new Date(Number(g.purchaseTimeMillis)) : null;
 
     const connection = await db.getConnection();
@@ -144,22 +139,27 @@ exports.verifyPurchase = async (req, res) => {
       await connection.beginTransaction();
       await connection.query(
         `INSERT INTO iap_purchases
-           (user_id, platform, product_id, kind, token_hash, purchase_token, order_id, quantity, energy, purchase_time)
+           (user_id, platform, product_id, token_hash, purchase_token, order_id, quantity, energy, ad_free_days, purchase_time)
          VALUES (?, 'android', ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [userId, productId, product.kind, tokenHash, purchaseToken, g.orderId || null, quantity, energy, purchaseTime]
+        [userId, productId, tokenHash, purchaseToken, g.orderId || null, quantity, energy, adFreeDays, purchaseTime]
       );
-      if (product.kind === 'energy') {
+      await connection.query(
+        `INSERT INTO credit_transactions (user_id, game_id, credits_used, source)
+         VALUES (?, NULL, ?, 'purchase')`,
+        [userId, -energy]
+      );
+      await connection.query(
+        'UPDATE users SET credits = COALESCE(credits, 0) + ? WHERE id = ?',
+        [energy, userId]
+      );
+      if (adFreeDays) {
+        // Added on to ad-free time still running, else starts now.
         await connection.query(
-          `INSERT INTO credit_transactions (user_id, game_id, credits_used, source)
-           VALUES (?, NULL, ?, 'purchase')`,
-          [userId, -energy]
+          `UPDATE users SET ads_free_until =
+             DATE_ADD(GREATEST(COALESCE(ads_free_until, NOW()), NOW()), INTERVAL ? DAY)
+           WHERE id = ?`,
+          [adFreeDays, userId]
         );
-        await connection.query(
-          'UPDATE users SET credits = COALESCE(credits, 0) + ? WHERE id = ?',
-          [energy, userId]
-        );
-      } else {
-        await connection.query('UPDATE users SET remove_ads = 1 WHERE id = ?', [userId]);
       }
       await connection.commit();
     } catch (err) {
@@ -175,7 +175,7 @@ exports.verifyPurchase = async (req, res) => {
     }
 
     // 4. Tell Google we are done with it.
-    await finishWithGoogle(product, productId, purchaseToken, tokenHash, g);
+    await finishWithGoogle(productId, purchaseToken, tokenHash, g);
 
     return res.json({ status: 'credited', productId, energyAdded: energy, ...(await readUserState(userId)) });
   } catch (err) {
@@ -184,3 +184,5 @@ exports.verifyPurchase = async (req, res) => {
     return res.status(500).json({ error: 'internal_error' });
   }
 };
+
+exports._hashToken = hashToken;

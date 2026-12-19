@@ -447,7 +447,8 @@ exports.getProfile = async (req, res) => {
     const userId = req.user.id;
     const [rows] = await db.query(
       `SELECT id, username, display_name, bio, email, email_verified,
-              credits, xp, level, avatar, remove_ads,
+              credits, xp, level, avatar, ads_free_until,
+              (ads_free_until IS NOT NULL AND ads_free_until > NOW()) AS ads_free_active,
               current_streak, longest_streak, last_streak_date, ${SELECT_PREFS}
        FROM users WHERE id = ?`,
       [userId]
@@ -477,7 +478,9 @@ exports.getProfile = async (req, res) => {
       email:         u.email_verified ? u.email : null,
       emailVerified: !!u.email_verified,
       credits:       u.credits,
-      removeAds:     !!u.remove_ads,
+      // adFree: ad-free time from a ₹99+ Energy pack is still running.
+      adsFreeUntil:  u.ads_free_active ? u.ads_free_until : null,
+      adFree:        !!u.ads_free_active,
       xp:            u.xp    ?? 0,
       level:         u.level ?? 1,
       avatar:        u.avatar || null,

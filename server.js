@@ -194,10 +194,12 @@ app.use((err, req, res, _next) => {
 const { runMigrations } = require('./utils/migrate');
 const { startBackupScheduler } = require('./utils/backupScheduler');
 const { startNotificationScheduler } = require('./utils/notificationScheduler');
+const { startRefundScheduler } = require('./utils/iapRefunds');
 
 runMigrations().then(() => {
   startBackupScheduler();
   startNotificationScheduler();
+  startRefundScheduler();
   app.listen(PORT, '0.0.0.0', () => {
     const { networkInterfaces } = require('os');
     const lanIp = Object.values(networkInterfaces())

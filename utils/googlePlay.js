@@ -134,9 +134,24 @@ const getProductPurchase = (productId, purchaseToken) =>
 const consumeProductPurchase = (productId, purchaseToken) =>
   call(productUrl(productId, purchaseToken, ':consume'), 'POST');
 
-/** purchases.products.acknowledge — finishes a one-time (kept) purchase. */
-const acknowledgeProductPurchase = (productId, purchaseToken) =>
-  call(productUrl(productId, purchaseToken, ':acknowledge'), 'POST');
+/**
+ * purchases.voidedpurchases.list — one page of in-app purchases that were
+ * refunded, charged back or cancelled since `startTimeMillis` (Google keeps
+ * 30 days). Returns { voidedPurchases: [...], nextPageToken }.
+ */
+const listVoidedPurchases = async ({ startTimeMillis, pageToken } = {}) => {
+  const qs = new URLSearchParams({ type: '0', maxResults: '1000' });
+  if (startTimeMillis) qs.set('startTime', String(startTimeMillis));
+  if (pageToken) qs.set('token', pageToken);
+  const body = await call(
+    `${API_BASE}/${encodeURIComponent(packageName())}/purchases/voidedpurchases?${qs}`,
+    'GET'
+  );
+  return {
+    voidedPurchases: body.voidedPurchases || [],
+    nextPageToken: body.tokenPagination?.nextPageToken || null,
+  };
+};
 
 /** Test hook: forget the cached key and access token. */
 const _reset = () => {
@@ -151,6 +166,6 @@ module.exports = {
   packageName,
   getProductPurchase,
   consumeProductPurchase,
-  acknowledgeProductPurchase,
+  listVoidedPurchases,
   _reset,
 };
