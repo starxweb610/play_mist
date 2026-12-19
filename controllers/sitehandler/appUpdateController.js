@@ -1,42 +1,40 @@
-const db = require('../../config/database');
+const {
+  PLATFORMS, normalizePlatform, readConfig, configFromForm, saveConfig,
+} = require('../../utils/appUpdateConfig');
 
-const CONFIG_KEY = 'app_update_config';
-const DEFAULT_UPDATE_URL = 'https://play.google.com/store/apps/details?id=com.playmist.app&hl=en_IN';
-
+// One page, one form per platform (Android, iOS); each saves only its own gate.
 exports.getEdit = async (req, res) => {
-  let config = { latestVersion: '', forceUpdate: false, updateMessage: '', updateUrl: DEFAULT_UPDATE_URL };
-  try {
-    const [rows] = await db.query('SELECT content FROM site_content WHERE key_name = ?', [CONFIG_KEY]);
-    if (rows.length && rows[0].content) {
-      config = { ...config, ...JSON.parse(rows[0].content) };
+  const platforms = [];
+  for (const id of Object.keys(PLATFORMS)) {
+    let config;
+    try {
+      config = await readConfig(id);
+    } catch (_) {
+      config = { latestVersion: null, forceUpdate: false, updateMessage: '', updateUrl: PLATFORMS[id].defaultUrl };
     }
-  } catch (_) {}
+    platforms.push({
+      id,
+      label: PLATFORMS[id].label,
+      defaultUrl: PLATFORMS[id].defaultUrl,
+      config: { ...config, latestVersion: config.latestVersion || '' },
+    });
+  }
 
   res.render('sitehandler/app-update/edit', {
     title: 'App Update',
     activePage: 'app-update',
-    config,
-    defaultUpdateUrl: DEFAULT_UPDATE_URL,
+    platforms,
   });
 };
 
 exports.postSave = async (req, res) => {
-  const { latestVersion, forceUpdate, updateMessage, updateUrl } = req.body;
-  const config = {
-    latestVersion: (latestVersion || '').trim(),
-    forceUpdate: forceUpdate === 'on',
-    updateMessage: (updateMessage || '').trim(),
-    updateUrl: (updateUrl || '').trim() || DEFAULT_UPDATE_URL,
-  };
+  const platform = normalizePlatform(req.body.platform);
+  const label = PLATFORMS[platform].label;
   try {
-    await db.query(
-      `INSERT INTO site_content (key_name, content) VALUES (?, ?)
-       ON DUPLICATE KEY UPDATE content = VALUES(content)`,
-      [CONFIG_KEY, JSON.stringify(config)]
-    );
-    req.flash('success_msg', 'App update config saved successfully.');
+    await saveConfig(platform, configFromForm(platform, req.body));
+    req.flash('success_msg', `${label} app update config saved.`);
   } catch (err) {
-    req.flash('error_msg', 'Failed to save: ' + err.message);
+    req.flash('error_msg', `Failed to save ${label}: ` + err.message);
   }
   res.redirect('/sitehandler/app-update');
 };

@@ -12,46 +12,52 @@
     <div class="page-header">
       <div>
         <h2 class="page-heading">App Update</h2>
-        <p class="page-subheading">Tell the app what the latest version is — optionally force everyone below it to update before they can continue.</p>
+        <p class="page-subheading">Set the latest Android and iOS versions separately — optionally force everyone below it to update before they can continue.</p>
       </div>
     </div>
 
     <div class="settings-grid">
 
+<% platforms.forEach(function (p) { %>
       <div class="form-card">
-        <h3 class="form-card-title">📱 Version Gate</h3>
+        <h3 class="form-card-title"><%= p.id === 'ios' ? '🍎' : '🤖' %> <%= p.label %> Version Gate</h3>
         <form action="/sitehandler/app-update" method="POST" novalidate>
+          <input type="hidden" name="platform" value="<%= p.id %>" />
           <div class="form-group">
-            <label class="form-label">Latest Version <span class="req">*</span></label>
-            <input type="text" name="latestVersion" class="form-input" required
-              value="<%= config.latestVersion %>" placeholder="e.g. 2.1.0" />
+            <label class="form-label">Latest <%= p.label %> Version</label>
+            <input type="text" name="latestVersion" class="form-input"
+              value="<%= p.config.latestVersion %>" placeholder="e.g. 2.1.0 (empty = no update prompt)" />
           </div>
 
           <div class="form-group">
             <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-              <input type="checkbox" name="forceUpdate" <%= config.forceUpdate ? 'checked' : '' %> />
-              Force update — block users on an older version until they update
+              <input type="checkbox" name="forceUpdate" <%= p.config.forceUpdate ? 'checked' : '' %> />
+              Force update — block <%= p.label %> users on an older version until they update
             </label>
           </div>
 
           <div class="form-group">
             <label class="form-label">Update Message (optional)</label>
             <textarea name="updateMessage" class="form-input" rows="3"
-              placeholder="Shown to the user, e.g. what's new or why the update matters"><%= config.updateMessage %></textarea>
+              placeholder="Shown to the user, e.g. what's new or why the update matters"><%= p.config.updateMessage %></textarea>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Update URL (optional)</label>
+            <label class="form-label"><%= p.id === 'ios' ? 'App Store URL' : 'Update URL (optional)' %></label>
             <input type="text" name="updateUrl" class="form-input"
-              value="<%= config.updateUrl %>" placeholder="<%= defaultUpdateUrl %>" />
+              value="<%= p.config.updateUrl %>"
+              placeholder="<%= p.defaultUrl || 'https://apps.apple.com/app/id<Apple ID from App Store Connect>' %>" />
+            <% if (p.id === 'ios') { %>
+            <small style="display:block;margin-top:6px;opacity:.7">Required for iOS: without it the app shows no update prompt on iPhone or iPad.</small>
+            <% } %>
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn-admin-primary">Save</button>
+            <button type="submit" class="btn-admin-primary">Save <%= p.label %></button>
           </div>
         </form>
       </div>
-
+<% }); %>
     </div>
 
   </main>
