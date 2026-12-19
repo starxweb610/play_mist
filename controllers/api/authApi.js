@@ -6,7 +6,7 @@ const { verifyIdentity: verifyGameCenterIdentity, GameCenterError } = require('.
 const { grantAchievement } = require('../../utils/achievements');
 const { isTodaysDailyPick, handleDailyPickPlay } = require('./dailyPickApi');
 const { toLocalDateStr } = require('../../utils/dates');
-const { countFollows } = require('./socialApi');
+const { countFollows, countFollowRequests } = require('./socialApi');
 const { SELECT_PREFS, prefsFromRow } = require('../../utils/notificationPrefs');
 
 const accessSecret = process.env.JWT_SECRET || 'playmist_jwt_access_secret_123';
@@ -465,6 +465,10 @@ exports.getProfile = async (req, res) => {
       console.warn('getProfile follow counts failed:', err.message);
       return {};
     });
+    const followRequestsCount = await countFollowRequests(userId).catch((err) => {
+      console.warn('getProfile follow requests count failed:', err.message);
+      return undefined;
+    });
     const today    = toLocalDateStr();
     const lastDate = u.last_streak_date ? toLocalDateStr(u.last_streak_date) : null;
 
@@ -489,6 +493,7 @@ exports.getProfile = async (req, res) => {
       claimedToday:  lastDate === today,
       notificationPrefs: prefsFromRow(u),
       ...follows,
+      followRequestsCount,
     });
   } catch (err) {
     console.error('getProfile error:', err);

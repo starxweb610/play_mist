@@ -130,11 +130,15 @@ v1Router.get('/ads/ssv-callback', adsApi.ssvCallback);
 // that notifies followers; /api/analytics/game-play stays as anonymous analytics.
 v1Router.post  ('/games/:gameId/played',         verifyJwt, socialApi.recordPlay);
 v1Router.get   ('/games/:gameId/recent-players', verifyJwt, socialApi.getRecentPlayers);
+v1Router.get   ('/users/search',                 verifyJwt, socialApi.searchPlayers);
 v1Router.get   ('/users/:userId/profile',        verifyJwt, socialApi.getPublicProfile);
 v1Router.post  ('/users/:userId/follow',         verifyJwt, socialApi.follow);
 v1Router.delete('/users/:userId/follow',         verifyJwt, socialApi.unfollow);
 v1Router.get   ('/users/:userId/followers',      verifyJwt, socialApi.getFollowers);
 v1Router.get   ('/users/:userId/following',      verifyJwt, socialApi.getFollowing);
+v1Router.get   ('/follow-requests',              verifyJwt, socialApi.getFollowRequests);
+v1Router.post  ('/follow-requests/:userId/accept',  verifyJwt, socialApi.acceptFollowRequest);
+v1Router.post  ('/follow-requests/:userId/decline', verifyJwt, socialApi.declineFollowRequest);
 
 // Push notifications
 v1Router.post('/push-token',                verifyJwt, notificationsApi.registerToken);
