@@ -1203,6 +1203,49 @@ exports.runMigrations = async () => {
     await migrateIndex('developer_projects', 'idx_project_sandbox_game',
       'ADD KEY idx_project_sandbox_game (sandbox_game_id)');
 
+    // ── In-app purchases (Google Play) ───────────────────────────────────────
+    // One row per Play purchase token; token_hash is UNIQUE so a token can be
+    // granted only once however often the app retries verify. The raw token
+    // is kept for consume/acknowledge retries and refund lookups. user_id is
+    // SET NULL on account deletion so the money trail survives.
+    // See controllers/api/iapApi.js.
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS iap_purchases (
+        id             INT PRIMARY KEY AUTO_INCREMENT,
+        user_id        INT          NULL,
+        platform       ENUM('android','ios') NOT NULL DEFAULT 'android',
+        product_id     VARCHAR(100) NOT NULL,
+        kind           ENUM('energy','remove_ads') NOT NULL,
+        token_hash     CHAR(64)     NOT NULL,
+        purchase_token TEXT         NOT NULL,
+        order_id       VARCHAR(100) DEFAULT NULL,
+        quantity       INT          NOT NULL DEFAULT 1,
+        energy         INT          NOT NULL DEFAULT 0,
+        purchase_time  DATETIME     DEFAULT NULL,
+        finished_at    DATETIME     DEFAULT NULL,
+        refunded_at    DATETIME     DEFAULT NULL,
+        created_at     TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_iap_token (token_hash),
+        KEY idx_iap_user (user_id),
+        KEY idx_iap_order (order_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+      )
+    `);
+    await migrateColumn('users', 'remove_ads', 'TINYINT(1) NOT NULL DEFAULT 0');
+
+    // Bought Energy is logged with source 'purchase' (appended, same reasoning
+    // as 'shop' above).
+    const [sourceCol2] = await db.query(
+      `SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'credit_transactions' AND COLUMN_NAME = 'source'`
+    );
+    if (sourceCol2.length && !sourceCol2[0].COLUMN_TYPE.includes("'purchase'")) {
+      await db.query(
+        `ALTER TABLE credit_transactions MODIFY source
+         ENUM('game','ad','streak','achievement','challenge','welcome','other','shop','purchase') DEFAULT 'game'`
+      );
+    }
+
     console.log('✅ DB migrations complete');
   } catch (err) {
     console.error('❌ Migration error:', err.message);
