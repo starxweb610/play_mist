@@ -1203,27 +1203,29 @@ exports.runMigrations = async () => {
     await migrateIndex('developer_projects', 'idx_project_sandbox_game',
       'ADD KEY idx_project_sandbox_game (sandbox_game_id)');
 
-    // ── In-app purchases (Google Play) ───────────────────────────────────────
+    // ── In-app purchases (Google Play Energy packs) ───────────────────────────
     // One row per Play purchase token; token_hash is UNIQUE so a token can be
     // granted only once however often the app retries verify. The raw token
-    // is kept for consume/acknowledge retries and refund lookups. user_id is
-    // SET NULL on account deletion so the money trail survives.
-    // See controllers/api/iapApi.js.
+    // is kept for consume retries. energy / ad_free_days are what was granted,
+    // so a refund takes back exactly that; refund_energy_taken is what the
+    // player still had to take. user_id is SET NULL on account deletion so the
+    // money trail survives. See controllers/api/iapApi.js, utils/iapRefunds.js.
     await db.query(`
       CREATE TABLE IF NOT EXISTS iap_purchases (
         id             INT PRIMARY KEY AUTO_INCREMENT,
         user_id        INT          NULL,
         platform       ENUM('android','ios') NOT NULL DEFAULT 'android',
         product_id     VARCHAR(100) NOT NULL,
-        kind           ENUM('energy','remove_ads') NOT NULL,
         token_hash     CHAR(64)     NOT NULL,
         purchase_token TEXT         NOT NULL,
         order_id       VARCHAR(100) DEFAULT NULL,
         quantity       INT          NOT NULL DEFAULT 1,
         energy         INT          NOT NULL DEFAULT 0,
+        ad_free_days   INT          NOT NULL DEFAULT 0,
         purchase_time  DATETIME     DEFAULT NULL,
         finished_at    DATETIME     DEFAULT NULL,
         refunded_at    DATETIME     DEFAULT NULL,
+        refund_energy_taken INT     DEFAULT NULL,
         created_at     TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY uniq_iap_token (token_hash),
         KEY idx_iap_user (user_id),
@@ -1231,18 +1233,19 @@ exports.runMigrations = async () => {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
       )
     `);
-    await migrateColumn('users', 'remove_ads', 'TINYINT(1) NOT NULL DEFAULT 0');
+    // Ad-free time from the bigger Energy packs (utils/iapProducts.js adFreeDays).
+    await migrateColumn('users', 'ads_free_until', 'DATETIME DEFAULT NULL');
 
-    // Bought Energy is logged with source 'purchase' (appended, same reasoning
-    // as 'shop' above).
+    // Bought Energy is logged with source 'purchase', and Energy taken back
+    // after a Play refund with 'refund' (appended, same reasoning as 'shop').
     const [sourceCol2] = await db.query(
       `SELECT COLUMN_TYPE FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'credit_transactions' AND COLUMN_NAME = 'source'`
     );
-    if (sourceCol2.length && !sourceCol2[0].COLUMN_TYPE.includes("'purchase'")) {
+    if (sourceCol2.length && !sourceCol2[0].COLUMN_TYPE.includes("'refund'")) {
       await db.query(
         `ALTER TABLE credit_transactions MODIFY source
-         ENUM('game','ad','streak','achievement','challenge','welcome','other','shop','purchase') DEFAULT 'game'`
+         ENUM('game','ad','streak','achievement','challenge','welcome','other','shop','purchase','refund') DEFAULT 'game'`
       );
     }
 

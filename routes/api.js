@@ -117,7 +117,7 @@ v1Router.get('/daily-challenge',       verifyJwt, challengeApi.getChallenge);
 v1Router.post('/daily-challenge/claim', verifyJwt, challengeApi.claimChallenge);
 
 // In-app purchases (Google Play): the catalogue, and server-side verification
-// of a purchase token before any Energy / Remove Ads is granted.
+// of a purchase token before any Energy is granted. Refunds: utils/iapRefunds.js.
 v1Router.get ('/iap/products', verifyJwt, iapApi.getProducts);
 v1Router.post('/iap/verify',   verifyJwt, iapApi.verifyPurchase);
 
