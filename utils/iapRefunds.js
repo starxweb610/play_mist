@@ -3,9 +3,17 @@
  * Takes back Energy packs that Google Play refunded (or that were charged
  * back or cancelled after we credited them).
  *
- * Every hour (and shortly after boot) we ask Google for its voided purchases
- * of the last 30 days — the most it keeps — and match them to iap_purchases
- * by purchase token. Each match is reversed once, in one DB transaction:
+ * Every hour (and shortly after boot) two sources are read:
+ *
+ *   1. Google's voided purchases of the last 30 days (the most it keeps),
+ *      which covers chargebacks and refunds made outside Play Console.
+ *   2. The current state of every purchase of ours from the last
+ *      ORDER_CHECK_DAYS that is not refunded yet (orders.batchGet). The
+ *      voided list did not show a refunded test order even 10 minutes after
+ *      Play marked it REFUNDED (2026-12-19), so the order state is the
+ *      dependable signal. REFUNDED and CANCELED orders are reversed.
+ *
+ * Matches go by purchase token. Each one is reversed once, in one DB transaction:
  *
  *   - Energy: the pack's Energy is taken back, or as much as the player still
  *     has if they already spent some. The balance never goes below 0, so the
@@ -28,6 +36,8 @@ const POLL_MS = 60 * 60 * 1000;     // hourly
 const FIRST_RUN_MS = 60 * 1000;     // a minute after boot
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_PAGES = 20;
+const ORDER_CHECK_DAYS = 90;
+const REVERSED_ORDER_STATES = new Set(['REFUNDED', 'CANCELED']);
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -97,6 +107,43 @@ async function refundPurchase(purchaseToken) {
   }
 }
 
+// Reverses one Google-reported purchase and keeps the counts and the log.
+async function reverse(purchaseToken, orderId, counts) {
+  counts.seen += 1;
+  try {
+    const r = await refundPurchase(purchaseToken);
+    counts[r.result] += 1;
+    if (r.result === 'refunded') {
+      console.log(
+        `💸 IAP refund: order ${orderId || '?'} user ${r.userId ?? 'deleted'} — ` +
+        `took ${r.taken}/${r.energy} Energy, ${r.adFreeDays} ad-free days`
+      );
+    }
+  } catch (err) {
+    counts.failed += 1;
+    console.error(`IAP refund failed for order ${orderId || '?'}:`, err.message);
+  }
+}
+
+// Source 2: ask Google for the state of our own unrefunded recent orders.
+async function sweepOrderStates(counts) {
+  const [rows] = await db.query(
+    `SELECT order_id FROM iap_purchases
+     WHERE refunded_at IS NULL AND order_id IS NOT NULL
+       AND created_at >= NOW() - INTERVAL ? DAY`,
+    [ORDER_CHECK_DAYS]
+  );
+  const ids = rows.map((r) => r.order_id);
+  for (let i = 0; i < ids.length; i += play.BATCH_GET_MAX) {
+    const orders = await play.batchGetOrders(ids.slice(i, i + play.BATCH_GET_MAX));
+    for (const o of orders) {
+      if (REVERSED_ORDER_STATES.has(o.state) && o.purchaseToken) {
+        await reverse(o.purchaseToken, o.orderId, counts);
+      }
+    }
+  }
+}
+
 let running = false;
 
 /** One sweep over Google's voided purchases. Returns counts, for logs and tests. */
@@ -112,25 +159,12 @@ async function sweepRefunds({ now = Date.now() } = {}) {
         pageToken,
       });
       for (const v of voidedPurchases) {
-        if (!v.purchaseToken) continue;
-        counts.seen += 1;
-        try {
-          const r = await refundPurchase(v.purchaseToken);
-          counts[r.result] += 1;
-          if (r.result === 'refunded') {
-            console.log(
-              `💸 IAP refund: order ${v.orderId || '?'} user ${r.userId ?? 'deleted'} — ` +
-              `took ${r.taken}/${r.energy} Energy, ${r.adFreeDays} ad-free days`
-            );
-          }
-        } catch (err) {
-          counts.failed += 1;
-          console.error(`IAP refund failed for order ${v.orderId || '?'}:`, err.message);
-        }
+        if (v.purchaseToken) await reverse(v.purchaseToken, v.orderId, counts);
       }
       if (!nextPageToken) break;
       pageToken = nextPageToken;
     }
+    await sweepOrderStates(counts);
     return counts;
   } catch (err) {
     // No key yet, or Google unreachable: try again next hour.

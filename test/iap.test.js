@@ -36,10 +36,15 @@ const is = {
   addAdFree: SQL(/^UPDATE users SET ads_free_until = DATE_ADD\(GREATEST\(COALESCE\(ads_free_until, NOW\(\)\), NOW\(\)\), INTERVAL \? DAY\) WHERE id = \?$/),
   cutAdFree: SQL(/^UPDATE users SET ads_free_until = CASE WHEN DATE_SUB\(ads_free_until, INTERVAL \? DAY\) > NOW\(\) THEN DATE_SUB\(ads_free_until, INTERVAL \? DAY\) ELSE NULL END WHERE id = \? AND ads_free_until IS NOT NULL$/),
   finish: SQL(/^UPDATE iap_purchases SET finished_at = NOW\(\) WHERE token_hash = \?$/),
+  recentOrders: SQL(/^SELECT order_id FROM iap_purchases WHERE refunded_at IS NULL AND order_id IS NOT NULL AND created_at >= NOW\(\) - INTERVAL \? DAY$/),
   markRefunded: SQL(/^UPDATE iap_purchases SET refunded_at = NOW\(\), refund_energy_taken = \? WHERE id = \?$/),
 };
 
 const run = (sql, params) => {
+  if (is.recentOrders(sql)) {
+    assert.equal(params[0], 90);
+    return [state.purchases.filter((p) => !p.refunded_at && p.order_id).map((p) => ({ order_id: p.order_id }))];
+  }
   if (is.findPurchase(sql)) return [state.purchases.filter((p) => p.token_hash === params[0])];
   if (is.lockPurchase(sql)) return [state.purchases.filter((p) => p.token_hash === params[0])];
   if (is.userState(sql)) {
@@ -127,7 +132,7 @@ const purchased = (extra = {}) => ({
   orderId: 'GPA.1234', quantity: 1, purchaseTimeMillis: '1766000000000', ...extra,
 });
 const fakeGoogle = (purchase) => {
-  google = { purchase, gets: 0, consumed: [], failFinish: false, voided: [], voidedCalls: [] };
+  google = { purchase, gets: 0, consumed: [], failFinish: false, voided: [], voidedCalls: [], orderStates: {}, batchCalls: [] };
   play.getProductPurchase = async () => {
     google.gets += 1;
     if (google.purchase instanceof Error) throw google.purchase;
@@ -138,6 +143,7 @@ const fakeGoogle = (purchase) => {
     google.consumed.push(tok);
     google.purchase = { ...google.purchase, consumptionState: 1, acknowledgementState: 1 };
   };
+  fakeBatchGet();
   // Two pages, to prove the sweep follows nextPageToken.
   play.listVoidedPurchases = async (opts) => {
     google.voidedCalls.push(opts);
@@ -146,6 +152,16 @@ const fakeGoogle = (purchase) => {
     return opts.pageToken
       ? { voidedPurchases: google.voided.slice(half), nextPageToken: null }
       : { voidedPurchases: google.voided.slice(0, half), nextPageToken: google.voided.length > 1 ? 'p2' : null };
+  };
+};
+// Source 2: what orders.batchGet says. orderStates: orderId → state.
+const fakeBatchGet = () => {
+  play.batchGetOrders = async (ids) => {
+    google.batchCalls.push(ids);
+    return ids.map((id) => {
+      const p = state.purchases.find((x) => x.order_id === id);
+      return { orderId: id, state: google.orderStates[id] || 'PROCESSED', purchaseToken: p?.purchase_token };
+    });
   };
 };
 const refundedByGoogle = (...tokens) => {
@@ -453,6 +469,63 @@ test('a sweep without Play access does nothing and does not throw', async (t) =>
   assert.equal(await refunds.sweepRefunds(), null);
 });
 
+test('a refund only the order state shows (not in the voided list) is still taken back', async (t) => {
+  quiet(t);
+  fakeGoogle(purchased({ orderId: 'GPA.R1' }));
+  await verify({ productId: 'energy_pack_3', purchaseToken: 'via-order' });
+  fakeGoogle(purchased({ orderId: 'GPA.KEEP' }));
+  await verify({ productId: 'energy_pack_1', purchaseToken: 'kept' });
+  assert.equal(state.users[3].credits, 6600);
+
+  google.orderStates = { 'GPA.R1': 'REFUNDED' }; // GPA.KEEP stays PROCESSED
+  const counts = await refunds.sweepRefunds();
+  assert.equal(counts.refunded, 1);
+  assert.equal(state.users[3].credits, 600);
+  assert.equal(state.users[3].ads_free_until, null);
+  assert.deepEqual(google.batchCalls, [['GPA.R1', 'GPA.KEEP']]);
+
+  // Refunded orders are not asked about again.
+  await refunds.sweepRefunds();
+  assert.deepEqual(google.batchCalls.at(-1), ['GPA.KEEP']);
+});
+
+test('a refund in both the voided list and the order state is applied once', async (t) => {
+  quiet(t);
+  fakeGoogle(purchased({ orderId: 'GPA.BOTH' }));
+  await verify({ productId: 'energy_pack_3', purchaseToken: 'both' });
+  refundedByGoogle('both');
+  google.orderStates = { 'GPA.BOTH': 'REFUNDED' };
+  const counts = await refunds.sweepRefunds();
+  assert.equal(counts.refunded, 1);
+  assert.equal(state.users[3].credits, 100);
+  assert.equal(state.tx.filter((x) => x.source === 'refund').length, 1);
+});
+
+test('cancelled orders are reversed; pending refunds and partial refunds are not', async (t) => {
+  quiet(t);
+  for (const [tok, id] of [['c', 'GPA.C'], ['pr', 'GPA.PR'], ['pa', 'GPA.PA']]) {
+    fakeGoogle(purchased({ orderId: id }));
+    await verify({ productId: 'energy_pack_1', purchaseToken: tok });
+  }
+  google.orderStates = { 'GPA.C': 'CANCELED', 'GPA.PR': 'PENDING_REFUND', 'GPA.PA': 'PARTIALLY_REFUNDED' };
+  const counts = await refunds.sweepRefunds();
+  assert.equal(counts.refunded, 1);
+  assert.equal(state.users[3].credits, 100 + 1000);
+});
+
+test('order lookups go in batches of at most BATCH_GET_MAX', async (t) => {
+  quiet(t);
+  for (let i = 0; i < 5; i += 1) {
+    fakeGoogle(purchased({ orderId: `GPA.B${i}` }));
+    await verify({ productId: 'energy_pack_1', purchaseToken: `b${i}` });
+  }
+  const max = play.BATCH_GET_MAX;
+  play.BATCH_GET_MAX = 2;
+  t.after(() => { play.BATCH_GET_MAX = max; });
+  await refunds.sweepRefunds();
+  assert.deepEqual(google.batchCalls.map((c) => c.length), [2, 2, 1]);
+});
+
 // ── utils/googlePlay.js against a stubbed fetch ──────────────────────────────
 test('googlePlay signs a service-account JWT and calls the purchase endpoints', async (t) => {
   // The tests above replaced these functions; load a fresh copy.
@@ -483,6 +556,9 @@ test('googlePlay signs a service-account JWT and calls the purchase endpoints', 
     if (url.endsWith('/tokens/bad%2Ftoken')) {
       return { ok: false, status: 404, json: async () => ({ error: { message: 'not found' } }) };
     }
+    if (url.includes('/orders:batchGet')) {
+      return { ok: true, status: 200, json: async () => ({ orders: [{ orderId: 'GPA.1', state: 'REFUNDED', purchaseToken: 't1' }] }) };
+    }
     if (url.includes('/voidedpurchases')) {
       return { ok: true, status: 200, json: async () => ({ voidedPurchases: [{ purchaseToken: 'v' }], tokenPagination: { nextPageToken: 'n' } }) };
     }
@@ -511,8 +587,14 @@ test('googlePlay signs a service-account JWT and calls the purchase endpoints', 
   assert.equal(vq.searchParams.get('type'), '0');
   assert.equal(vq.searchParams.get('startTime'), '1000');
   assert.equal(vq.searchParams.get('token'), 'pg');
+  const orders = await freshPlay.batchGetOrders(['GPA.1', 'GPA.2']);
+  assert.deepEqual(orders, [{ orderId: 'GPA.1', state: 'REFUNDED', purchaseToken: 't1' }]);
+  const bq = new URL(calls.at(-1).url);
+  assert.equal(bq.origin + bq.pathname, `${app}/orders:batchGet`);
+  assert.deepEqual(bq.searchParams.getAll('orderIds'), ['GPA.1', 'GPA.2']);
+  assert.deepEqual(await freshPlay.batchGetOrders([]), []);
   assert.ok(api.every((c) => c.opts.headers.Authorization === 'Bearer AT'));
-  // The access token is cached: one token request for all three calls.
+  // The access token is cached: one token request for every call.
   assert.equal(calls.filter((c) => c.url.includes('oauth2')).length, 1);
 
   await assert.rejects(freshPlay.getProductPurchase('energy_pack_1', 'bad/token'),

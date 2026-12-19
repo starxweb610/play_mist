@@ -159,6 +159,24 @@ const _reset = () => {
   tokenCache = { accessToken: null, expiresAt: 0 };
 };
 
+/**
+ * orders.batchGet — the current state of up to 1000 orders by order ID
+ * (PROCESSED, PENDING, PENDING_REFUND, PARTIALLY_REFUNDED, REFUNDED,
+ * CANCELED). Returns [{ orderId, state, purchaseToken, ... }].
+ */
+const BATCH_GET_MAX = 1000;
+const batchGetOrders = async (orderIds) => {
+  if (!orderIds.length) return [];
+  if (orderIds.length > BATCH_GET_MAX) throw new Error(`batchGetOrders takes at most ${BATCH_GET_MAX} IDs`);
+  const qs = new URLSearchParams();
+  for (const id of orderIds) qs.append('orderIds', id);
+  const body = await call(
+    `${API_BASE}/${encodeURIComponent(packageName())}/orders:batchGet?${qs}`,
+    'GET'
+  );
+  return body.orders || [];
+};
+
 module.exports = {
   PlayError,
   PURCHASE_STATE,
@@ -167,5 +185,7 @@ module.exports = {
   getProductPurchase,
   consumeProductPurchase,
   listVoidedPurchases,
+  batchGetOrders,
+  BATCH_GET_MAX,
   _reset,
 };
