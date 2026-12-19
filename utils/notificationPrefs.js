@@ -4,7 +4,8 @@
  * column, so the send paths can filter recipients in the same query.
  *
  *   followingPlaying → someone I follow starts a game   (socialApi.notifyFollowers)
- *   newFollower      → someone starts following me      (socialApi.notifyNewFollower)
+ *   newFollower      → someone asks to follow me, or accepts my request
+ *                      (socialApi.notifyFollowRequest / notifyFollowAccepted)
  *   newGame          → a new game goes live              (fcm.sendGameLiveNotification)
  *
  * Admin "custom" announcements are not covered by any switch.

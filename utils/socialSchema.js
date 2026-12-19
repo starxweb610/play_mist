@@ -3,7 +3,9 @@
  * Tables behind the player social features (follows, recent players, play
  * history). Created at startup by config/database.js; idempotent.
  *
- *   user_follows        — who follows whom (no approval step: a row is a follow)
+ *   user_follows        — who follows whom: a row is an accepted follow
+ *   user_follow_requests — follows waiting for the followed player to accept;
+ *                         accepting moves the row into user_follows
  *   user_follow_notifications — last "started following you" push per pair
  *   user_game_activity  — one row per (player, game): when they last launched
  *                         it and how often. Feeds a game's "Recent Players"
@@ -33,6 +35,22 @@ exports.ensureSocialTables = async (conn) => {
       KEY idx_user_follows_following (following_id, created_at),
       FOREIGN KEY (follower_id)  REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (following_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // A follow someone asked for and the other player hasn't answered yet.
+  // Kept apart from user_follows so every follower count, list and "now
+  // playing" push goes on reading accepted follows only. Follows made before
+  // requests existed stay in user_follows as accepted.
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS user_follow_requests (
+      requester_id INT NOT NULL,
+      target_id    INT NOT NULL,
+      created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (requester_id, target_id),
+      KEY idx_follow_requests_target (target_id, created_at),
+      FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (target_id)    REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
