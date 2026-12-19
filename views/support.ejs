@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <%- include('partials/analytics') %>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- SEO -->
+  <title>Support – <%= appName %></title>
+  <meta name="description" content="Get help with <%= appName %>: contact support, find answers about Energy, your account, games and notifications, and learn how to delete your account." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="<%= appUrl %>/support" />
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="Support – <%= appName %>" />
+  <meta property="og:description" content="Help, answers and contact for <%= appName %> players." />
+  <meta property="og:url" content="<%= appUrl %>/support" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="<%= appUrl %>/images/og-default.png" />
+  <meta property="og:site_name" content="<%= appName %>" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Support – <%= appName %>" />
+  <meta name="twitter:description" content="Help, answers and contact for <%= appName %> players." />
+  <meta name="twitter:image" content="<%= appUrl %>/images/og-default.png" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800;12..96,900&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="/css/style.css?v=<%= assetV %>" />
+
+  <!-- Favicon -->
+  <link rel="icon" href="/favicon.ico" />
+</head>
+<body>
+
+  <%- include('partials/navbar', { appName, scrolled: true }) %>
+
+  <section class="policy-hero">
+    <div class="hero-bg-orbs" aria-hidden="true">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+    </div>
+    <div class="container">
+      <div class="policy-hero-inner" data-aos="fade-up">
+        <span class="section-tag">Help</span>
+        <h1 class="policy-hero-title">Player <span class="gradient-text">Support</span></h1>
+        <p class="policy-hero-sub">
+          Stuck on something in <strong><%= appName %></strong>? Find a quick answer below, or get in touch with us.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <div class="container policy-layout">
+
+    <aside class="policy-toc" id="policyToc" data-aos="fade-right" aria-label="Table of contents">
+      <div class="toc-inner">
+        <p class="toc-label">On this page</p>
+        <nav>
+          <ol class="toc-list">
+            <li><a href="#contact" class="toc-link">Contact Us</a></li>
+            <li><a href="#faq" class="toc-link">Common Questions</a></li>
+            <li><a href="#delete-account" class="toc-link">Delete Your Account</a></li>
+          </ol>
+        </nav>
+        <a href="/#download" class="toc-cta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L12 16M12 16L8 12M12 16L16 12"/><path d="M2 20h20"/></svg>
+          Download the App
+        </a>
+      </div>
+    </aside>
+
+    <main class="policy-content" id="policyContent">
+
+      <section class="policy-section" data-aos="fade-up" id="contact">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#10b981">✉️</div>
+          <div>
+            <h2 class="policy-section-title">Contact Us</h2>
+            <p class="policy-section-lead">Real people, happy to help.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>
+            The fastest way to reach us is from inside the app: open your <strong>Profile</strong> and tap
+            <strong>Feedback &amp; Support</strong>. Your message reaches our team with your player details attached,
+            so we can help without asking you for them again. You can also email us at any time:
+          </p>
+          <div class="policy-contact-cards">
+            <a href="mailto:support@playmist.app" class="contact-card" id="supportEmailBtn">
+              <span class="contact-card-icon">📧</span>
+              <div>
+                <span class="contact-card-label">Player Support</span>
+                <span class="contact-card-value">support@playmist.app</span>
+              </div>
+            </a>
+          </div>
+          <p class="policy-response-note">
+            We usually reply within <strong>2 business days</strong>. Please include your <strong>@username</strong>
+            and your device (for example iPhone 16 or Pixel 8) so we can help faster.
+          </p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="faq">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">💬</div>
+          <div>
+            <h2 class="policy-section-title">Common Questions</h2>
+            <p class="policy-section-lead">Quick answers to what players ask us most.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <h3 class="policy-h3">What is Energy?</h3>
+          <p>Energy is the in-app currency of <%= appName %>. You spend it to start premium games and earn it by playing: keep your daily streak, finish the daily challenge, win a leaderboard, invite friends or watch an optional ad. Energy is used only inside <%= appName %>; it has no cash value and can't be exchanged or redeemed.</p>
+          <h3 class="policy-h3">I bought an Energy pack but didn't get my Energy.</h3>
+          <p>Energy packs are available on Android. Purchases are confirmed with Google Play first, which can take a minute. If your Energy still hasn't arrived after that, restart the app. If it's still missing, email us your @username and the order number from your Google Play receipt (it starts with GPA.).</p>
+          <h3 class="policy-h3">I reinstalled the app or changed phones. How do I keep my progress?</h3>
+          <p>On iPhone and iPad, sign in to <strong>Game Center</strong> before opening <%= appName %>: your account is linked to it and comes back on reinstall. On Android, sign in to <strong>Google Play Games</strong>. If your progress didn't come back, email us your old @username.</p>
+          <h3 class="policy-h3">A game won't load or is stuck on the loading screen.</h3>
+          <p>Games download once and are then stored on your device. Check your internet connection for the first download, make sure your device has free storage, then close <%= appName %> fully, open it again and retry. Still stuck? Tell us which game and which device.</p>
+          <h3 class="policy-h3">How do I turn notifications on or off?</h3>
+          <p>Open Profile → Profile settings. You can turn on or off alerts for friends playing, new followers and new games. To stop all notifications, turn them off for <%= appName %> in your device settings.</p>
+          <h3 class="policy-h3">Why do I see ads?</h3>
+          <p>Ads keep <%= appName %> free. Some free games show an ad before they start, and you can choose to watch rewarded ads for bonus Energy. On iPhone and iPad you can choose whether ads may be personalised when the app asks to track.</p>
+          <h3 class="policy-h3">Someone is using an offensive name or profile.</h3>
+          <p>Email us their @username and what's wrong. We review every report and remove content that breaks our rules.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="delete-account">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#ef4444">🗑️</div>
+          <div>
+            <h2 class="policy-section-title">Delete Your Account</h2>
+            <p class="policy-section-lead">Your data, your choice.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>You can delete your <%= appName %> account and its data from the app at any time:</p>
+          <ol class="policy-list">
+            <li>Open <%= appName %> and tap your avatar to open your <strong>Profile</strong>.</li>
+            <li>Tap <strong>Profile settings</strong>.</li>
+            <li>Scroll to the bottom and tap <strong>Delete the Account</strong>, then confirm.</li>
+          </ol>
+          <p>
+            This permanently removes your profile, Energy, progress, followers and play history. It can't be undone.
+            If you can no longer open the app, email <a href="mailto:support@playmist.app" class="policy-link">support@playmist.app</a>
+            from your account's email address (or with your @username) and we'll delete it for you within 30 days.
+            See our <a href="/privacy-policy" class="policy-link">Privacy Policy</a> for what we store.
+          </p>
+        </div>
+      </section>
+
+
+    </main>
+  </div>
+
+  <%- include('partials/footer', { appName }) %>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>

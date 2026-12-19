@@ -279,6 +279,7 @@ exports.getSitemap = async (req, res) => {
     { loc: appUrl,                      changefreq: 'weekly',  priority: '1.0' },
     { loc: `${appUrl}/games`,           changefreq: 'daily',   priority: '0.9' },
     { loc: `${appUrl}/privacy-policy`,  changefreq: 'monthly', priority: '0.3' },
+    { loc: `${appUrl}/support`,         changefreq: 'monthly', priority: '0.3' },
   ];
 
   let gameUrls = [];
@@ -346,6 +347,15 @@ exports.getSitemap = async (req, res) => {
  * GET /privacy-policy
  * Privacy Policy page
  */
+// Player support: contact, FAQ and account deletion. Linked as the app's
+// Support URL in App Store Connect, so it must always show a way to reach us.
+exports.getSupport = (req, res) => {
+  res.render('support', {
+    title: `Support – ${res.locals.appName}`,
+    appUrl: APP_URL(),
+  });
+};
+
 exports.getPrivacyPolicy = (req, res) => {
   const appUrl = APP_URL();
   const updated = new Date('2025-04-18').toLocaleDateString('en-US', {
