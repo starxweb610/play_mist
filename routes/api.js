@@ -30,6 +30,7 @@ const multiplayerApi    = require('../controllers/api/multiplayerApi');
 const demoFeedbackApi   = require('../controllers/api/demoFeedbackApi');
 const appConfigApi      = require('../controllers/api/appConfigApi');
 const socialApi         = require('../controllers/api/socialApi');
+const iapApi            = require('../controllers/api/iapApi');
 const { verifyJwt }     = require('../middleware/auth');
 // Records what a Test Lab game's SDK calls did (§5.8). A no-op Set lookup for
 // every real player — only sandbox games and test players are ever logged.
@@ -114,6 +115,11 @@ v1Router.get('/daily-pick', verifyJwt, dailyPickApi.getDailyPick);
 // Daily challenge
 v1Router.get('/daily-challenge',       verifyJwt, challengeApi.getChallenge);
 v1Router.post('/daily-challenge/claim', verifyJwt, challengeApi.claimChallenge);
+
+// In-app purchases (Google Play): the catalogue, and server-side verification
+// of a purchase token before any Energy / Remove Ads is granted.
+v1Router.get ('/iap/products', verifyJwt, iapApi.getProducts);
+v1Router.post('/iap/verify',   verifyJwt, iapApi.verifyPurchase);
 
 // AdMob rewarded-ad server-side verification (SSV) callback — called by
 // Google's ad servers directly, authenticated via signature, not JWT.

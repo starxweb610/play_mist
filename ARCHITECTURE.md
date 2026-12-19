@@ -119,7 +119,7 @@ Classic email+password with bcrypt, stored server-side in express-session — pe
 | Group | Tables | Notes |
 |---|---|---|
 | Players | `users`, `user_email_otps` | username (immutable), `display_name`, `bio`, email (+`email_verified`), `credits` (default 1000), `xp`, `level`, `current_streak`, `longest_streak`, `last_streak_date`, avatar, `gpgs_player_id`; OTP table holds one pending email code per user |
-| Economy | `credit_transactions` | every credit movement; `source` ∈ game/ad/streak/achievement/challenge/welcome/other; negative `credits_used` = credits granted |
+| Economy | `credit_transactions`, `iap_purchases` | every credit movement; `source` ∈ game/ad/streak/achievement/challenge/welcome/other/shop/purchase; negative `credits_used` = credits granted. `iap_purchases`: one row per Google Play purchase token (UNIQUE `token_hash`), plus `users.remove_ads` (§5.10) |
 | Catalog | `games`, `genres`, `tags`, `game_tags`, `game_screenshots`, `game_ratings` | `games.type` ∈ webgl (mini) / premium; `credits_cost`, `zip_url`, `size_bytes` auto-computed from the uploaded ZIP |
 | Coming Soon | `games.release_stage` + `expected_release` / `coming_soon_rank` / `demo_*`, `demo_feedback` | `release_stage` ∈ live / in_development (§5.5); demo build columns are separate from the real build's |
 | Engagement | `daily_picks`, `daily_challenges`, `user_challenge_completions`, `achievements`, `user_achievements` | challenge auto-generated per weekday; achievements seeded in `/api/health` |
@@ -150,9 +150,9 @@ Classic email+password with bcrypt, stored server-side in express-session — pe
 4. Grant play-count achievements (first_game, games_5, games_25, first_premium, daily_pick) — each pays XP + credits *in the same response* (`newAchievements[]`, camelCase fields like `creditsReward`).
 5. Return `{ success, balance, cost, freeToday, xp, level, newAchievements }`.
 
-**Faucets & sinks:** credits enter via welcome bonus (1000), streaks, challenges, achievements, and rewarded ads; they exit only via game launches. XP has no sink — every 500 XP = 1 level (`utils/achievements.js`).
+**Faucets & sinks:** credits enter via welcome bonus (1000), streaks, challenges, achievements, rewarded ads and Energy packs bought in the app (§5.10); they exit only via game launches. XP has no sink — every 500 XP = 1 level (`utils/achievements.js`).
 
-**Rewarded ads** (`adsApi.js`): AdMob **server-side verification** — Google's servers call `GET /api/v1/ads/ssv-callback` with a signature; `ad_transaction_id` is UNIQUE for idempotency. The client never grants itself credits.
+**Rewarded ads** (`adsApi.js`): AdMob **server-side verification** — Google's servers call `GET /api/v1/ads/ssv-callback` with a signature; `ad_transaction_id` is UNIQUE for idempotency. The client never grants itself credits. The 20-a-day cap counts the day's Energy gains excluding `source='purchase'`, so buying Energy never uses up the ad allowance.
 
 ### 5.3 Developer submission pipeline (the supply side)
 
@@ -216,6 +216,19 @@ Players of the mobile app can see who else plays a game, open each other's profi
 - **New-follower push**: when a follow creates a new row, the followed player gets `👋 New follower` / `<name> has started following you!` with the follower's avatar as the image (none → text only), data `{ type: 'new_follower', user_id }`. The app opens that profile on tap. `user_follow_notifications` remembers the last announcement per (follower, followed) pair, so unfollow-and-refollow within 24 h (`FOLLOW_NOTIFY_COOLDOWN_HOURS`) stays silent. Test Lab and deactivated followers never trigger it. The cooldown check is a read then an upsert, because mysql2's FOUND_ROWS flag makes a conditional upsert report 1 affected row whether or not it changed anything.
 - **Public identity**: `display_name` when set, else `username`, the same rule as the leaderboard.
 - Tests: `test/social.test.js` (push wording and image, cooldown, demo/test-account filtering; DB and FCM stubbed).
+
+### 5.10 In-app purchases (Google Play: Energy packs, Remove Ads)
+
+Players buy Energy packs and a one-time Remove Ads in the Android app through Google Play Billing. The app never grants anything itself: it sends the purchase token, and the backend asks Google before granting. Code: `controllers/api/iapApi.js`, `utils/googlePlay.js` (androidpublisher v3, service-account JWT signed with `jsonwebtoken`), catalogue in `utils/iapProducts.js`.
+
+- **Catalogue**: `GET /api/v1/iap/products` (JWT) lists product IDs, kind (`energy` | `remove_ads`) and Energy per pack. `utils/iapProducts.js` is the only place Energy amounts are set; prices are set in Play Console, under the same product IDs.
+- **Verify**: `POST /api/v1/iap/verify { productId, purchaseToken }` (JWT). 1. A token already in `iap_purchases` is never granted again: it returns `already_credited` (and retries the Google finish if that failed before). 2. `purchases.products.get`: pending → 202 `pending`; cancelled → 400; a different `obfuscatedExternalAccountId` (the app sets it to our user ID) → 403; an Energy token already consumed elsewhere → 409. 3. One DB transaction: insert `iap_purchases` (UNIQUE `token_hash` = sha256 of the token, so a race grants once), then for Energy add to `users.credits` + a `credit_transactions` row with `source='purchase'`, and for Remove Ads set `users.remove_ads = 1`. 4. After commit, consume (Energy) or acknowledge (Remove Ads) with Google and set `finished_at`. Responses carry `{ status, productId, energyAdded, credits, removeAds }`.
+- **Remove Ads across accounts**: Energy tokens are tied to the account that first verified them (another account → 409). Remove Ads belongs to the Google account, so the same token verified from a new account (reinstall) is `restored` onto it.
+- **Unfinished purchases**: Play refunds a purchase that is not acknowledged within 3 days. Since the grant commits before the Google finish, a failed finish leaves `finished_at` NULL and the app's next verify call finishes it.
+- **Errors**: Play does not know the token → 400 `invalid_purchase`; service account missing or not allowed → 503 `billing_unavailable`; Google unreachable → 502. Nothing is granted on any error.
+- **Not built yet**: refunds (`refunded_at` exists, nothing sets it yet; to come from Real-time developer notifications or the voided purchases API) and iOS (`platform` column ready).
+- `/user/profile` returns `removeAds`.
+- Tests: `test/iap.test.js` (DB and Google stubbed).
 
 ### 5.7 Game Builder — developing a game in the browser
 
@@ -438,6 +451,7 @@ ssh cgpixels-vps 'bash /var/www/play_mist/scripts/deploy.sh'
 - **Email:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
 - **Ops:** `ALERT_EMAIL`, `DB_BACKUP_ENABLED`, `DB_BACKUP_RETENTION_DAYS`, `MYSQLDUMP_PATH`
 - **Push:** `firebase-service-account.json` (file, never committed)
+- **Google Play purchases:** `GOOGLE_PLAY_SERVICE_ACCOUNT_PATH` (service-account JSON key, never committed), `GOOGLE_PLAY_PACKAGE_NAME` (optional, default `com.playmist.app`)
 - **App (Vite, build-time):** `VITE_DEV_HOST`, `VITE_API_BASE_NATIVE`, `VITE_API_BASE_WEB`, `VITE_ADMOB_INTERSTITIAL_ID`, `VITE_ADMOB_REWARDED_ID`, `VITE_GPGS_SERVER_CLIENT_ID`, `VITE_GPGS_LEADERBOARD_ID`
 
 ---

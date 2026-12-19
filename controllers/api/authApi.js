@@ -447,7 +447,7 @@ exports.getProfile = async (req, res) => {
     const userId = req.user.id;
     const [rows] = await db.query(
       `SELECT id, username, display_name, bio, email, email_verified,
-              credits, xp, level, avatar,
+              credits, xp, level, avatar, remove_ads,
               current_streak, longest_streak, last_streak_date, ${SELECT_PREFS}
        FROM users WHERE id = ?`,
       [userId]
@@ -477,6 +477,7 @@ exports.getProfile = async (req, res) => {
       email:         u.email_verified ? u.email : null,
       emailVerified: !!u.email_verified,
       credits:       u.credits,
+      removeAds:     !!u.remove_ads,
       xp:            u.xp    ?? 0,
       level:         u.level ?? 1,
       avatar:        u.avatar || null,

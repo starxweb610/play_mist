@@ -94,9 +94,11 @@ exports.ssvCallback = async (req, res) => {
       return res.status(200).send('Already processed');
     }
 
+    // Bought Energy is not a reward and must not use up the ad allowance.
     const [todayRewards] = await db.query(
       `SELECT COUNT(*) AS c FROM credit_transactions
-       WHERE user_id = ? AND credits_used < 0 AND created_at >= CURDATE()`,
+       WHERE user_id = ? AND credits_used < 0 AND created_at >= CURDATE()
+         AND (source IS NULL OR source <> 'purchase')`,
       [userId]
     );
     if (todayRewards[0].c >= REWARDED_ADS_DAILY_CAP) {
