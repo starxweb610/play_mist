@@ -1,4 +1,5 @@
 const db = require('../../config/database');
+const { containsBlockedWord } = require('../../utils/moderation');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { verifyServerAuthCode, GpgsError } = require('../../utils/gpgs');
@@ -38,6 +39,8 @@ exports.checkUsername = async (req, res) => {
     if (!username) {
       return res.status(400).json({ error: 'Username is required' });
     }
+    // Shown to every player, so an offensive one counts as not available.
+    if (containsBlockedWord(username)) return res.json({ taken: true });
 
     const [rows] = await db.query(
       'SELECT id FROM users WHERE username = ?',
@@ -56,6 +59,10 @@ exports.register = async (req, res) => {
     const { username } = req.body;
     if (!username) {
       return res.status(400).json({ error: 'Username is required' });
+    }
+
+    if (containsBlockedWord(username)) {
+      return res.status(400).json({ error: 'That username isn’t allowed' });
     }
 
     const email = `${username}@playmist.local`;

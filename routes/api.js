@@ -30,6 +30,7 @@ const multiplayerApi    = require('../controllers/api/multiplayerApi');
 const demoFeedbackApi   = require('../controllers/api/demoFeedbackApi');
 const appConfigApi      = require('../controllers/api/appConfigApi');
 const socialApi         = require('../controllers/api/socialApi');
+const moderationApi     = require('../controllers/api/moderationApi');
 const iapApi            = require('../controllers/api/iapApi');
 const { verifyJwt }     = require('../middleware/auth');
 // Records what a Test Lab game's SDK calls did (§5.8). A no-op Set lookup for
@@ -139,6 +140,12 @@ v1Router.get   ('/users/:userId/following',      verifyJwt, socialApi.getFollowi
 v1Router.get   ('/follow-requests',              verifyJwt, socialApi.getFollowRequests);
 v1Router.post  ('/follow-requests/:userId/accept',  verifyJwt, socialApi.acceptFollowRequest);
 v1Router.post  ('/follow-requests/:userId/decline', verifyJwt, socialApi.declineFollowRequest);
+
+// Player safety: report, block (controllers/api/moderationApi.js)
+v1Router.post  ('/users/:userId/report',         verifyJwt, moderationApi.reportPlayer);
+v1Router.post  ('/users/:userId/block',          verifyJwt, moderationApi.blockPlayer);
+v1Router.delete('/users/:userId/block',          verifyJwt, moderationApi.unblockPlayer);
+v1Router.get   ('/blocked-players',              verifyJwt, moderationApi.getBlockedPlayers);
 
 // Push notifications
 v1Router.post('/push-token',                verifyJwt, notificationsApi.registerToken);

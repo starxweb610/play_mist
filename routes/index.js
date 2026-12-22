@@ -17,6 +17,9 @@ router.get('/play/:slug', publicController.getPlayGame);
 // GET /privacy-policy
 router.get('/privacy-policy', publicController.getPrivacyPolicy);
 
+// GET /terms
+router.get('/terms', publicController.getTerms);
+
 // GET /support — player help, contact and account deletion
 router.get('/support', publicController.getSupport);
 

@@ -218,6 +218,16 @@ Players of the mobile app can see who else plays a game, find each other by name
 - **Public identity**: `display_name` when set, else `username`, the same rule as the leaderboard.
 - Tests: `test/social.test.js` (push wording and image, cooldown, demo/test-account filtering; DB and FCM stubbed).
 
+### 5.9b Player safety (report, block, text filter)
+
+Required by App Store guideline 1.2 and Play's user-generated content policy. Code: `controllers/api/moderationApi.js`, `utils/moderation.js`, `controllers/sitehandler/reportsController.js`; tables `user_blocks` and `user_reports` (`utils/socialSchema.js`).
+
+- **Report**: `POST /api/v1/users/:id/report { reason, details? }`; reasons in `REPORT_REASONS`. Stores a snapshot of the profile. A second report by the same player while the first is open updates it. More than 20 new reports in 24 h is a 429. Each new report emails `REPORTS_EMAIL` (default support@playmist.app) so it can be handled within 24 hours.
+- **Block**: `POST|DELETE /api/v1/users/:id/block`, `GET /api/v1/blocked-players`. Blocking removes follows and requests both ways, and `NOT_BLOCKED` hides each player from the other in profiles, search, recent players, follow lists and leaderboards. The blocked player isn't told. Unblocking doesn't restore follows.
+- **Admin**: `/sitehandler/reports` removes a picture, About text or display name, bans the player (`is_active = 0`: hidden everywhere, leaderboards included), or dismisses the report.
+- **Text filter**: `containsBlockedWord` checks About texts and new usernames against the offensive words of `config/display-name-blocklist.csv`; display names keep their own stricter check.
+- Tests: `test/moderation.test.js`.
+
 ### 5.10 In-app purchases (Google Play Energy packs)
 
 Players buy Energy packs in the Android app through Google Play Billing. The app never grants anything itself: it sends the purchase token, and the backend asks Google before granting. There is no "Remove ads" purchase; ad-free time comes only with the bigger packs. Code: `controllers/api/iapApi.js`, `utils/iapRefunds.js`, `utils/googlePlay.js` (androidpublisher v3, service-account JWT signed with `jsonwebtoken`), catalogue in `utils/iapProducts.js`.

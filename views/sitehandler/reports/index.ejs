@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><%- include('../partials/head') %>  <link rel="icon" href="/favicon.ico" />
+</head>
+<body class="admin-body">
+<%- include('../partials/sidebar', { activePage, admin, appName }) %>
+<div class="admin-main" id="adminMain">
+  <%- include('../partials/topbar', { title }) %>
+  <div class="flash-container"><%- include('../partials/flash') %></div>
+  <main class="admin-content">
+
+    <div class="page-header">
+      <div>
+        <h2 class="page-heading">Player Reports</h2>
+        <p class="page-subheading">Players reported by other players. Review each one within 24 hours, as promised to players and Apple.</p>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <% [['open', 'Open'], ['actioned', 'Actioned'], ['dismissed', 'Dismissed']].forEach(([key, label]) => { %>
+        <a href="/sitehandler/reports?status=<%= key %>" class="<%= status === key ? 'btn-admin-primary' : 'btn-admin-ghost' %>"><%= label %></a>
+      <% }) %>
+    </div>
+
+    <% if (reports.length > 0) { %>
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr><th>#ID</th><th>Player</th><th>Reason</th><th>When reported</th><th>Reported by</th><th><%= status === 'open' ? 'Actions' : 'Outcome' %></th></tr>
+          </thead>
+          <tbody>
+            <% reports.forEach(r => { %>
+              <tr>
+                <td class="text-dim">#<%= r.id %></td>
+                <td>
+                  <div class="fw-600">@<%= r.username %><% if (!r.is_active) { %> <span class="badge badge--closed">banned</span><% } %></div>
+                  <div class="text-sm">Name now: <%= r.display_name || '—' %></div>
+                  <div class="text-sm">About now: <%= r.bio || '—' %></div>
+                  <% if (r.avatar) { %><a href="<%= r.avatar %>" target="_blank" rel="noopener noreferrer"><img src="<%= r.avatar %>" alt="Current picture" width="64" height="64" style="border-radius:8px;object-fit:cover;margin-top:6px" referrerpolicy="no-referrer" /></a><% } %>
+                </td>
+                <td>
+                  <div class="fw-600"><%= reasons[r.reason] || r.reason %></div>
+                  <% if (r.details) { %><div class="text-sm" style="max-width:320px;white-space:pre-wrap;overflow-wrap:anywhere"><%= r.details %></div><% } %>
+                </td>
+                <td class="text-sm">
+                  <div><%= new Date(r.created_at).toLocaleString() %></div>
+                  <% if (status === 'open' && r.overdue) { %><span class="badge badge--urgent">over 24 h</span><% } %>
+                  <div>Name: <%= r.snapshot_name || '—' %></div>
+                  <div style="max-width:260px;overflow-wrap:anywhere">About: <%= r.snapshot_bio || '—' %></div>
+                </td>
+                <td class="text-sm"><%= r.reporter ? '@' + r.reporter : 'deleted player' %></td>
+                <td>
+                  <% if (status !== 'open') { %>
+                    <div class="text-sm"><%= r.action_taken || '—' %></div>
+                  <% } %>
+                  <% if (status !== 'dismissed') { %>
+                    <form method="POST" action="/sitehandler/reports/<%= r.id %>/action" style="display:flex;flex-wrap:wrap;gap:6px;max-width:260px">
+                      <% if (r.avatar) { %><button class="action-btn" name="action" value="remove_photo">Remove picture</button><% } %>
+                      <% if (r.bio) { %><button class="action-btn" name="action" value="clear_bio">Remove About</button><% } %>
+                      <% if (r.display_name) { %><button class="action-btn" name="action" value="reset_name">Remove name</button><% } %>
+                      <% if (r.is_active) { %><button class="action-btn" name="action" value="ban" onclick="return confirm('Ban this player? They will be hidden from everyone.')">Ban player</button><% } %>
+                      <% if (status === 'open') { %><button class="action-btn" name="action" value="dismiss">Dismiss</button><% } %>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="coming-soon-panel">
+        <div class="coming-soon-icon">🛡️</div>
+        <h3>No <%= status %> reports</h3>
+        <p>Reports sent from a player's profile in the app appear here.</p>
+      </div>
+    <% } %>
+
+  </main>
+</div>
+<script src="/sitehandler/js/admin.js"></script>
+</body>
+</html>

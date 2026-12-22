@@ -24,11 +24,14 @@
  *
  * Public identity: a player's display_name once set, else their username —
  * the same rule as the leaderboard (gameXpApi.getLeaderboard).
- * Test Lab accounts (is_test_account) and deactivated users never appear.
+ * Test Lab accounts (is_test_account) and deactivated users never appear, and
+ * two players never see each other once one has blocked the other
+ * (controllers/api/moderationApi.js).
  */
 const db = require('../../config/database');
 const fcm = require('../../utils/fcm');
 const { formatImagePath } = require('../../utils/images');
+const { NOT_BLOCKED } = require('../../utils/moderation');
 
 const RECENT_PLAYERS_LIMIT = 20;
 const PLAY_HISTORY_LIMIT   = 30;
@@ -90,8 +93,8 @@ async function findVisibleUser(userId, viewerId) {
   const [rows] = await db.query(
     `SELECT u.id, ${PUBLIC_NAME} AS name, u.avatar, u.level, u.created_at, u.username, u.bio
      FROM users u
-     WHERE u.id = ? AND (u.id = ? OR (${VISIBLE_USER}))`,
-    [userId, viewerId]
+     WHERE u.id = ? AND (u.id = ? OR (${VISIBLE_USER} AND ${NOT_BLOCKED}))`,
+    [userId, viewerId, viewerId, viewerId]
   );
   return rows[0] || null;
 }
@@ -186,10 +189,10 @@ exports.getRecentPlayers = async (req, res) => {
       `SELECT a.user_id, ${PUBLIC_NAME} AS name, u.avatar, a.last_played_at
        FROM user_game_activity a
        JOIN users u ON u.id = a.user_id
-       WHERE a.game_id = ? AND ${VISIBLE_USER}
+       WHERE a.game_id = ? AND ${VISIBLE_USER} AND ${NOT_BLOCKED}
        ORDER BY a.last_played_at DESC, a.user_id DESC
        LIMIT ?`,
-      [gameId, RECENT_PLAYERS_LIMIT]
+      [gameId, req.user.id, req.user.id, RECENT_PLAYERS_LIMIT]
     );
     res.json({
       players: rows.map((r) => ({
@@ -344,10 +347,10 @@ exports.searchPlayers = async (req, res) => {
       `SELECT u.id, ${PUBLIC_NAME} AS name, u.username, u.avatar, u.level,
               ${FOLLOW_STATUS} AS follow_status
        FROM users u
-       WHERE ${where} AND ${VISIBLE_USER}
+       WHERE ${where} AND ${VISIBLE_USER} AND ${NOT_BLOCKED}
        ORDER BY ${order}
        LIMIT ?`,
-      [viewerId, viewerId, ...whereParams, ...orderParams, SEARCH_LIMIT]
+      [viewerId, viewerId, ...whereParams, viewerId, viewerId, ...orderParams, SEARCH_LIMIT]
     );
     res.json({
       users: rows.map((r) => ({
@@ -644,10 +647,10 @@ const followList = (direction) => async (req, res) => {
               ${FOLLOW_STATUS} AS follow_status
        FROM user_follows f
        JOIN users u ON u.id = f.${listCol}
-       WHERE f.${matchCol} = ? AND ${VISIBLE_USER}
+       WHERE f.${matchCol} = ? AND ${VISIBLE_USER} AND ${NOT_BLOCKED}
        ORDER BY f.created_at DESC, u.id DESC
        LIMIT ?`,
-      [viewerId, viewerId, userId, FOLLOW_LIST_LIMIT]
+      [viewerId, viewerId, userId, viewerId, viewerId, FOLLOW_LIST_LIMIT]
     );
     res.json({
       users: rows.map((r) => ({

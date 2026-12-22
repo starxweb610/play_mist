@@ -24,6 +24,7 @@ const ALLOWED_PATTERN = /^[A-Za-z0-9 ]+$/;
 const BLOCKLIST_PATH = path.join(__dirname, '..', 'config', 'display-name-blocklist.csv');
 
 let blockedTerms = null;
+let blockedWords = new Set(); // the profanity/abusive rows only, for free text
 let loadedMtimeMs = 0;
 
 // Re-stats the CSV on every call (one cheap syscall) and only re-reads/
@@ -42,6 +43,7 @@ const loadBlockedTerms = () => {
   if (blockedTerms && stat.mtimeMs === loadedMtimeMs) return blockedTerms;
 
   const terms = new Set();
+  const words = new Set();
   try {
     const raw = fs.readFileSync(BLOCKLIST_PATH, 'utf8');
     // Only the first (unquoted) column is read — every profanity/abusive/
@@ -49,10 +51,13 @@ const loadBlockedTerms = () => {
     // plain split on the first comma is enough without a full CSV parser.
     for (const line of raw.split(/\r?\n/).slice(1)) {
       if (!line.trim()) continue;
-      const term = line.split(',')[0].trim().toLowerCase();
+      const [first, category] = line.split(',');
+      const term = first.trim().toLowerCase();
       if (term) terms.add(term);
+      if (term && /^(profanity|abusive)$/.test((category || '').trim())) words.add(term);
     }
     blockedTerms = terms;
+    blockedWords = words;
     loadedMtimeMs = stat.mtimeMs;
   } catch (err) {
     console.error('displayName blocklist load failed (failing open):', err.message);
@@ -97,6 +102,8 @@ exports.validateDisplayName = (rawName) => {
 
 // Shared with utils/handles.js, which applies its own token-aware matching.
 exports.getBlockedTerms = () => loadBlockedTerms();
+// Only the offensive words: what utils/moderation.js checks free text against.
+exports.getBlockedWords = () => { loadBlockedTerms(); return blockedWords; };
 
 exports.MIN_DISPLAY_NAME_LENGTH = MIN_LENGTH;
 exports.MAX_DISPLAY_NAME_LENGTH = MAX_LENGTH;

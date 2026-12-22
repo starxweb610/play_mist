@@ -20,6 +20,7 @@ const { sendMail } = require('../../utils/mailer');
 const templates = require('../../utils/emailTemplates');
 const { SELECT_PREFS, prefsFromRow, updatesFromBody } = require('../../utils/notificationPrefs');
 const { validateDisplayName } = require('../../utils/displayName');
+const { containsBlockedWord } = require('../../utils/moderation');
 
 const OTP_TTL_MINUTES = 10;
 const OTP_RESEND_COOLDOWN_S = 60;
@@ -70,6 +71,9 @@ exports.updateProfile = async (req, res) => {
     }
     if (req.body.bio !== undefined) {
       const bio = String(req.body.bio).trim().slice(0, 200);
+      if (containsBlockedWord(bio)) {
+        return res.status(400).json({ error: 'Your About text contains a word that isn’t allowed' });
+      }
       updates.push('bio = ?');
       params.push(bio || null);
     }
