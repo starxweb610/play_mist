@@ -279,6 +279,7 @@ exports.getSitemap = async (req, res) => {
     { loc: appUrl,                      changefreq: 'weekly',  priority: '1.0' },
     { loc: `${appUrl}/games`,           changefreq: 'daily',   priority: '0.9' },
     { loc: `${appUrl}/privacy-policy`,  changefreq: 'monthly', priority: '0.3' },
+    { loc: `${appUrl}/terms`,           changefreq: 'monthly', priority: '0.3' },
     { loc: `${appUrl}/support`,         changefreq: 'monthly', priority: '0.3' },
   ];
 
@@ -349,6 +350,14 @@ exports.getSitemap = async (req, res) => {
  */
 // Player support: contact, FAQ and account deletion. Linked as the app's
 // Support URL in App Store Connect, so it must always show a way to reach us.
+exports.getTerms = (req, res) => {
+  res.render('terms', {
+    title: `Terms of Use – ${res.locals.appName}`,
+    appUrl: APP_URL(),
+    updated: 'December 22, 2026',
+  });
+};
+
 exports.getSupport = (req, res) => {
   res.render('support', {
     title: `Support – ${res.locals.appName}`,

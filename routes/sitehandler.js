@@ -9,6 +9,7 @@ const analyticsController             = require('../controllers/sitehandler/anal
 const gamesController                 = require('../controllers/sitehandler/gamesController');
 const demoFeedbackController          = require('../controllers/sitehandler/demoFeedbackController');
 const ticketsController               = require('../controllers/sitehandler/ticketsController');
+const reportsController               = require('../controllers/sitehandler/reportsController');
 const adminsController                = require('../controllers/sitehandler/adminsController');
 const settingsController              = require('../controllers/sitehandler/settingsController');
 const genresController                = require('../controllers/sitehandler/genresController');
@@ -87,6 +88,10 @@ router.post('/games/:id/shop-items/:itemId/toggle',      shopItemsController.pos
 router.post('/games/:id/shop-items/:itemId/delete',      shopItemsController.postDelete);
 
 // Users
+// Player reports (App Store guideline 1.2: act within 24 hours)
+router.get ('/reports',            reportsController.getIndex);
+router.post('/reports/:id/action', reportsController.postAction);
+
 router.get ('/users',                  usersController.getIndex);
 router.post('/users/bulk',             usersController.postBulk);
 router.get ('/users/:id/transactions', usersController.getTransactions);

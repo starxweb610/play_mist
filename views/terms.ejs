@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <%- include('partials/analytics') %>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- SEO -->
+  <title>Terms of Use – <%= appName %></title>
+  <meta name="description" content="The rules for using <%= appName %>: accounts, Energy, player content, reporting and blocking." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="<%= appUrl %>/terms" />
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="Terms of Use – <%= appName %>" />
+  <meta property="og:description" content="The rules for using <%= appName %>." />
+  <meta property="og:url" content="<%= appUrl %>/terms" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="<%= appUrl %>/images/og-default.png" />
+  <meta property="og:site_name" content="<%= appName %>" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Terms of Use – <%= appName %>" />
+  <meta name="twitter:description" content="The rules for using <%= appName %>." />
+  <meta name="twitter:image" content="<%= appUrl %>/images/og-default.png" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800;12..96,900&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="/css/style.css?v=<%= assetV %>" />
+
+  <!-- Favicon -->
+  <link rel="icon" href="/favicon.ico" />
+</head>
+<body>
+
+  <%- include('partials/navbar', { appName, scrolled: true }) %>
+
+  <section class="policy-hero">
+    <div class="hero-bg-orbs" aria-hidden="true">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+    </div>
+    <div class="container">
+      <div class="policy-hero-inner" data-aos="fade-up">
+        <span class="section-tag">Legal</span>
+        <h1 class="policy-hero-title">Terms of <span class="gradient-text">Use</span></h1>
+        <p class="policy-hero-sub">The rules for playing on <strong><%= appName %></strong>. Last updated <%= updated %>.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="container policy-layout">
+
+    <aside class="policy-toc" id="policyToc" data-aos="fade-right" aria-label="Table of contents">
+      <div class="toc-inner">
+        <p class="toc-label">On this page</p>
+        <nav>
+          <ol class="toc-list">
+            <li><a href="#agreement" class="toc-link">Your Agreement</a></li>
+            <li><a href="#accounts" class="toc-link">Your Account</a></li>
+            <li><a href="#content" class="toc-link">Player Content and Conduct</a></li>
+            <li><a href="#reporting" class="toc-link">Reporting and Blocking</a></li>
+            <li><a href="#energy" class="toc-link">Energy and Purchases</a></li>
+            <li><a href="#games" class="toc-link">Games and Ads</a></li>
+            <li><a href="#changes" class="toc-link">Service and Liability</a></li>
+          </ol>
+        </nav>
+      </div>
+    </aside>
+
+    <main class="policy-content" id="policyContent">
+
+      <section class="policy-section" data-aos="fade-up" id="agreement">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">📄</div>
+          <div>
+            <h2 class="policy-section-title">Your Agreement</h2>
+            <p class="policy-section-lead">What you accept by playing.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>By using the <%= appName %> app or website you agree to these Terms and to our <a href="/privacy-policy" class="policy-link">Privacy Policy</a>. If you do not agree, please do not use <%= appName %>.</p>
+          <p>If you are under the age of majority where you live, a parent or guardian must agree to these Terms for you.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="accounts">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">👤</div>
+          <div>
+            <h2 class="policy-section-title">Your Account</h2>
+            <p class="policy-section-lead">One player, one profile.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>An account is created for you when you first open the app. You are responsible for what happens on it. You can delete it at any time in Profile → Profile settings → Delete the Account.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="content">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">🛡️</div>
+          <div>
+            <h2 class="policy-section-title">Player Content and Conduct</h2>
+            <p class="policy-section-lead">Zero tolerance for abuse.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>Other players can see your name, @username, picture, About text and play history. You are responsible for what you put there, and you allow us to show it inside <%= appName %>.</p>
+          <p><strong>We have no tolerance for objectionable content or abusive players.</strong> You must not use content that is hateful, harassing, threatening, sexual, violent or illegal; pretend to be someone else; share someone's private information; use content you have no right to use; or cheat, or interfere with the games or our service.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="reporting">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">🚩</div>
+          <div>
+            <h2 class="policy-section-title">Reporting and Blocking</h2>
+            <p class="policy-section-lead">Tell us, and we act.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>To report or block a player, open their profile in the app and tap the ⋯ button at the top. After a block, neither of you sees the other in <%= appName %>.</p>
+          <p>We review reports within 24 hours. We remove content that breaks these Terms and ban players who post it. You can also write to <a href="mailto:support@playmist.app" class="policy-link">support@playmist.app</a>.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="energy">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">⚡</div>
+          <div>
+            <h2 class="policy-section-title">Energy and Purchases</h2>
+            <p class="policy-section-lead">For use in the app only.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>Energy is an in-app currency for use only inside <%= appName %>. It has no cash value and cannot be exchanged, transferred or redeemed for money. We may change how much Energy is earned or spent.</p>
+          <p>Where Energy packs are sold, the app store you buy from handles payment and refunds under its own terms. If a purchase is refunded, we may take back the Energy it gave.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="games">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">🎮</div>
+          <div>
+            <h2 class="policy-section-title">Games and Ads</h2>
+            <p class="policy-section-lead">Yours to play, not to copy.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>The games, artwork and software belong to us or to the developers who made them. You may play them for your own personal use. You must not copy, resell or modify them.</p>
+          <p>Some games show ads. Ads and linked sites come from third parties, who are responsible for them.</p>
+        </div>
+      </section>
+
+      <div class="policy-divider"></div>
+
+      <section class="policy-section" data-aos="fade-up" id="changes">
+        <div class="policy-section-header">
+          <div class="policy-section-icon" style="--icon-color:#7c3aed">⚖️</div>
+          <div>
+            <h2 class="policy-section-title">Service and Liability</h2>
+            <p class="policy-section-lead">The formal part.</p>
+          </div>
+        </div>
+        <div class="policy-body">
+          <p>We may change or stop games and features, and may suspend or close accounts that break these Terms. <%= appName %> is provided "as is", without guarantees that it will always be available or free of errors. As far as the law allows, we are not liable for indirect losses from using it. Nothing here limits rights you have by law.</p>
+          <p>If you use the iOS app, Apple's <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener noreferrer" class="policy-link">standard licence agreement</a> also applies. Apple is not responsible for the app or its support.</p>
+          <p>We may update these Terms. The date at the top shows the latest version. Questions: <a href="mailto:support@playmist.app" class="policy-link">support@playmist.app</a>.</p>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <%- include('partials/footer', { appName }) %>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 const db = require('../../config/database');
+const { NOT_BLOCKED } = require('../../utils/moderation');
 const { grantXp } = require('../../utils/achievements');
 
 /**
@@ -73,6 +74,8 @@ exports.getLeaderboard = async (req, res) => {
     // identity — the immutable handle in `username` is never shown to other
     // players, only ever resolved into this same-named field so existing
     // consumers of `username` need no changes.
+    // Banned players, and anyone blocked by or blocking the caller, are left
+    // out; the other ranks stay as they are.
     const [leaderboard] = await db.query(
       `SELECT gx.user_id, gx.xp,
               COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS username,
@@ -85,10 +88,10 @@ exports.getLeaderboard = async (req, res) => {
               ) AS \`rank\`
        FROM game_xp gx
        JOIN users u ON u.id = gx.user_id
-       WHERE gx.game_id = ?
+       WHERE gx.game_id = ? AND u.is_active = 1 AND ${NOT_BLOCKED}
        ORDER BY gx.xp DESC, gx.updated_at ASC, gx.id ASC
        LIMIT ?`,
-      [gameId, limit]
+      [gameId, userId, userId, limit]
     );
 
     let me = leaderboard.find(r => r.user_id === userId) || null;
