@@ -2051,7 +2051,6 @@ button { cursor: pointer; border: none; background: none; font: inherit; }
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 22px;
 }
 
 .game-hero-tags .tag {
