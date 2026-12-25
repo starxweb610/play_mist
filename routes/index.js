@@ -14,6 +14,9 @@ router.get('/games/:slug', publicController.getGameDetail);
 // GET /play/:slug — in-browser WebGL player
 router.get('/play/:slug', publicController.getPlayGame);
 
+// Loading screen for games served from public/games/webgl (R2 games store theirs)
+router.get('/games/webgl/:slug/playmist.html', publicController.getLocalWebLoader);
+
 // GET /privacy-policy
 router.get('/privacy-policy', publicController.getPrivacyPolicy);
 
