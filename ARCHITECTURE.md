@@ -415,6 +415,8 @@ tap Play → confirm modal (skippable after first success)
 
 **Shared loader** (`public/game-loader/` in the app repo): every Unity and Godot build starts from this one page, on Android and iOS, instead of its own `index.html`. Change the loading screen there and all games get it with the next app release. The build's own `index.html` must still be in the zip: its engine settings (Unity product name, `GODOT_CONFIG`) are read from it. A build's own page is used instead when it isn't a Unity or Godot build, loads scripts the loader doesn't know, or opts out with `<meta name="playmist-loader" content="off">`.
 
+**Website player** (`/play/:slug`): the same loading screen for every WebGL game. Uploading or approving a build writes `playmist.html` beside it on R2 (`utils/webLoader.js`, URL in `games.loader_url`); the page loads `public/game-loader/` from the website and starts the Unity or Godot build itself, on the R2 origin so saves stay where they were. Anything else runs its own `index.html` in a frame under the loading screen. `scripts/publish-web-loaders.js` backfills builds uploaded earlier. `unity.js`, `godot.js`, `loading.json` and `vendor/` are copies of the app's. R2 sends no CORS headers, which is why the page lives on R2, and `/game-loader` sends `Cross-Origin-Resource-Policy: cross-origin`.
+
 Key invariant: **there is no offline entitlement** — a launch always requires a live server-side deduction.
 
 ---

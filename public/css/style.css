@@ -2047,7 +2047,23 @@ button { cursor: pointer; border: none; background: none; font: inherit; }
   font-weight: 700;
 }
 
-.game-hero-tags { margin-bottom: 22px; }
+.game-hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.game-hero-tags .tag {
+  padding: 5px 12px;
+  border: 1px solid var(--line-accent);
+  border-radius: var(--r-full);
+  background: var(--violet-dim);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 .game-hero-actions {
   display: flex;

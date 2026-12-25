@@ -60,6 +60,12 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 // ─── Static Files ────────────────────────────────────────────────────────────
+// The website's game loading screen is loaded by pages on the R2 origin, which
+// helmet's default same-origin resource policy would block.
+app.use('/game-loader', (req, res, next) => {
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+});
 // redirect: false — 'public/games' is a real directory, but '/games' must
 // reach our game-library route rather than getting a 301 to '/games/'.
 app.use(express.static(path.join(__dirname, 'public'), { redirect: false, setHeaders: setBuildHeaders }));

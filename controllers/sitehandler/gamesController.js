@@ -6,6 +6,7 @@ const path   = require('path');
 const PATHS  = require('../../config/paths');
 const r2     = require('../../config/r2');
 const { formatBytes } = require('../../utils/format');
+const { publishWebLoader } = require('../../utils/webLoader');
 const { toWebp, presetSize, ImageTooSmallError, IMMUTABLE_CACHE } = require('../../utils/images');
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -342,13 +343,18 @@ exports.postUpload = async (req, res) => {
 
       const playUrl = r2.getPublicUrl(`${r2Prefix}/index.html`);
       const zipUrl  = r2.getPublicUrl(`${r2Prefix}/game.zip`);
+      const loaderUrl = await publishWebLoader(
+        r2Prefix,
+        files.map(f => path.relative(extractDir, f).replace(/\\/g, '/')),
+        fs.readFileSync(path.join(extractDir, 'index.html'), 'utf8')
+      );
 
       // Build size is captured from the uploaded zip — never entered manually
       const sizeBytes = fs.statSync(zipFile.path).size;
 
       await db.query(
-        'UPDATE games SET file_path=?, play_url=?, zip_url=?, size_bytes=?, size=? WHERE id=?',
-        [r2Prefix, playUrl, zipUrl, sizeBytes, formatBytes(sizeBytes), id]
+        'UPDATE games SET file_path=?, play_url=?, loader_url=?, zip_url=?, size_bytes=?, size=? WHERE id=?',
+        [r2Prefix, playUrl, loaderUrl, zipUrl, sizeBytes, formatBytes(sizeBytes), id]
       );
       req.flash('success_msg', `✅ ${game.type === 'premium' ? 'Premium' : 'WebGL'} game uploaded to R2! Test it at: ${playUrl}`);
     }

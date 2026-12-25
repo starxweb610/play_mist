@@ -8,6 +8,7 @@ const r2        = require('../../config/r2');
 const mailer    = require('../../utils/mailer');
 const templates = require('../../utils/emailTemplates');
 const { formatBytes } = require('../../utils/format');
+const { publishWebLoader } = require('../../utils/webLoader');
 
 function walkFiles(dir) {
   const results = [];
@@ -208,6 +209,11 @@ exports.postApprove = async (req, res) => {
 
     const playUrl = r2.getPublicUrl(`${r2Prefix}/index.html`);
     const zipUrl  = r2.getPublicUrl(`${r2Prefix}/game.zip`);
+    const loaderUrl = await publishWebLoader(
+      r2Prefix,
+      files.map(f => path.relative(extractDir, f).replace(/\\/g, '/')),
+      fs.readFileSync(path.join(extractDir, 'index.html'), 'utf8')
+    );
     // Written by the developer since the two-gate split; older submissions
     // predate the field and still fall back to a trim of the long description.
     const shortDesc = (sub.short_description || sub.description.substring(0, 200)).trim();
@@ -216,12 +222,12 @@ exports.postApprove = async (req, res) => {
     const [result] = await db.query(
       `INSERT INTO games
          (title, slug, short_description, long_description, controls, genre, type, orientation,
-          version, file_path, play_url, zip_url, size_bytes, size, studio, developer_id, is_active, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 'webgl', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+          version, file_path, play_url, loader_url, zip_url, size_bytes, size, studio, developer_id, is_active, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, 'webgl', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       [
         sub.title, sub.slug, shortDesc, sub.description, sub.controls || null,
         sub.genre, sub.orientation, sub.version,
-        r2Prefix, playUrl, zipUrl,
+        r2Prefix, playUrl, loaderUrl, zipUrl,
         sub.zip_size || null, sub.zip_size ? formatBytes(sub.zip_size) : null,
         // developer_id lists the game on the developer's public /@handle profile
         sub.studio_name, sub.developer_id, req.session.admin.id,
