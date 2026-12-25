@@ -166,8 +166,9 @@
     return name.startsWith('dotlottie-wc') || name.endsWith('.loader.js')
       || (build.engine === 'godot' && names.includes(name.replace(/\.js$/, '.pck')));
   };
-  const extra = [...page.matchAll(/<script\b[^>]*?\ssrc\s*=\s*["']?([^"'\s>]+)/gi)]
-    .map((match) => match[1]).find((src) => !isKnownScript(src));
+  // Quoted values may hold spaces ("Build/Dunk Master.loader.js").
+  const extra = [...page.matchAll(/<script\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
+    .map((match) => match[1] || match[2] || match[3] || '').find((src) => src && !isKnownScript(src));
 
   if (build.engine !== 'unity' && build.engine !== 'godot') {
     useOwnPage('not a Unity or Godot build');

@@ -64,6 +64,8 @@ app.set('views', path.join(__dirname, 'views'));
 // helmet's default same-origin resource policy would block.
 app.use('/game-loader', (req, res, next) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  // Revalidate every time, so a change to the screen reaches games at once.
+  res.setHeader('Cache-Control', 'no-cache');
   next();
 });
 // redirect: false — 'public/games' is a real directory, but '/games' must

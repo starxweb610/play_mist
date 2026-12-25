@@ -3,6 +3,7 @@ const { formatImagePath } = require('../utils/images');
 const { GAME_FIELDS, toCardView } = require('../utils/gameCards');
 const { listGameComments, COMMENT_MAX_CHARS } = require('../utils/gameComments');
 const { formatCount } = require('../utils/format');
+const { playerUrl, localWrapperHtml } = require('../utils/webLoader');
 
 const APP_URL = () => process.env.APP_URL || 'https://playmist.app';
 const ANDROID_PACKAGE = 'com.playmist.app';
@@ -261,10 +262,25 @@ exports.getPlayGame = async (req, res) => {
       title:  `Play ${g.title} – ${res.locals.appName}`,
       appUrl: APP_URL(),
       game:   toCardView(g),
-      playUrl: g.loader_url || g.play_url,
+      playUrl: playerUrl(g),
     });
   } catch (_) {
     res.redirect('/games');
+  }
+};
+
+/**
+ * GET /games/webgl/:slug/playmist.html
+ * The loading-screen page for a game kept in this site's own folder; builds on
+ * R2 have theirs stored beside them (utils/webLoader.js).
+ */
+exports.getLocalWebLoader = async (req, res, next) => {
+  try {
+    const html = await localWrapperHtml(req.params.slug);
+    if (!html) return res.status(404).send('Game not found.');
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
+  } catch (err) {
+    next(err);
   }
 };
 
