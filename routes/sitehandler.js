@@ -93,6 +93,9 @@ router.get ('/reports',            reportsController.getIndex);
 router.post('/reports/:id/action', reportsController.postAction);
 
 router.get ('/users',                  usersController.getIndex);
+router.get ('/users/list',             usersController.getList);
+router.get ('/users/:id/profile',      usersController.getProfile);
+router.get ('/users/:id/connections',  usersController.getConnections);
 router.post('/users/bulk',             usersController.postBulk);
 router.get ('/users/:id/transactions', usersController.getTransactions);
 router.post('/users/:id/toggle',       usersController.postToggle);

@@ -261,7 +261,7 @@ exports.getPlayGame = async (req, res) => {
       title:  `Play ${g.title} – ${res.locals.appName}`,
       appUrl: APP_URL(),
       game:   toCardView(g),
-      playUrl: g.play_url,
+      playUrl: g.loader_url || g.play_url,
     });
   } catch (_) {
     res.redirect('/games');

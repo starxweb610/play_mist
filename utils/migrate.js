@@ -106,6 +106,8 @@ exports.runMigrations = async () => {
     // Exact build (zip) size captured automatically at upload time; the legacy
     // varchar `size` column keeps the human-readable form for old clients.
     await migrateColumn('games', 'size_bytes',            'BIGINT DEFAULT NULL AFTER size');
+    // playmist.html beside the build: the website's shared loading screen (utils/webLoader.js)
+    await migrateColumn('games', 'loader_url',            'VARCHAR(500) DEFAULT NULL AFTER play_url');
 
     // ── Release stage: the game lifecycle dimension ───────────────────────────
     // 'live' (default — every pre-existing row) behaves exactly as before.
@@ -1248,6 +1250,29 @@ exports.runMigrations = async () => {
          ENUM('game','ad','streak','achievement','challenge','welcome','other','shop','purchase','refund') DEFAULT 'game'`
       );
     }
+
+    // ── Indexes for the queries that otherwise scan a whole, growing table ────
+    // (MySQL views would not help: they re-run their query on every read.)
+    const addIndex = async (table, name, columns) => {
+      const [[row]] = await db.query(
+        `SELECT COUNT(*) AS c FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+        [table, name]
+      );
+      if (row.c === 0) await db.query(`ALTER TABLE ${table} ADD INDEX ${name} (${columns})`);
+    };
+    // Admin player list (newest first, registration date filter)
+    await addIndex('users', 'idx_users_created', 'created_at');
+    // Dashboard and analytics date ranges, and "already counted today?" on launch
+    await addIndex('analytics_app',   'idx_app_date_user',   'event_date, user_id');
+    await addIndex('analytics_app',   'idx_app_user_date',   'user_id, event_date');
+    await addIndex('analytics_games', 'idx_plays_date_user', 'event_date, user_id');
+    await addIndex('analytics_games', 'idx_plays_user_date', 'user_id, event_date');
+    await addIndex('analytics_games', 'idx_plays_game_user_date', 'game_id, user_id, event_date');
+    // A player's history and today's ad rewards
+    await addIndex('credit_transactions', 'idx_credit_user_created', 'user_id, created_at');
+    // Per-game leaderboard order and rank
+    await addIndex('game_xp', 'idx_xp_leaderboard', 'game_id, xp, updated_at');
 
     console.log('✅ DB migrations complete');
   } catch (err) {
