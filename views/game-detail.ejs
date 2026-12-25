@@ -118,6 +118,11 @@
             <% if (game.plays) { %><span class="meta-item"><strong><%= game.plays %></strong> Plays</span><% } %>
             <% if (game.studio) { %><span class="meta-item"><strong><%= game.studio %></strong> Studio</span><% } %>
           </div>
+          <% if (game.tags && game.tags.length > 0) { %>
+            <div class="feature-tags game-hero-tags">
+              <% game.tags.forEach(tag => { %><span class="tag"><%= tag %></span><% }) %>
+            </div>
+          <% } %>
           <% if (developer && developer.handle) { %>
             <a href="/@<%= developer.handle %>" class="dev-credit">
               <span class="pf-avatar pf-avatar--xs">
@@ -128,11 +133,6 @@
                 <span class="dev-credit-name"><%= developer.name %> <span class="dev-credit-handle">@<%= developer.handle %></span></span>
               </span>
             </a>
-          <% } %>
-          <% if (game.tags && game.tags.length > 0) { %>
-            <div class="feature-tags game-hero-tags">
-              <% game.tags.forEach(tag => { %><span class="tag"><%= tag %></span><% }) %>
-            </div>
           <% } %>
         </div>
       </div>
